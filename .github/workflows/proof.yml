@@ -1,0 +1,46 @@
+name: proof build
+on:
+  push:
+    branches: [ci-proof]
+permissions:
+  contents: read
+env:
+  FIX: 043681cc
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: fix/cem-leg-alias, persist-credentials: false }
+      - run: git rev-parse HEAD && git rev-parse --short=8 HEAD | grep -qx "$FIX"
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
+      - name: Build
+        env: { CARGO_INCREMENTAL: '0' }
+        run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
+      - run: |
+          mkdir out && cp target/fast/horizon-official out/horizon-client && cp target/fast/horizon-ctl out/
+          git rev-parse HEAD > out/COMMIT; (cd out && shasum -a 256 * | tee SHA256SUMS); tar -czf horizon-proof.tar.gz out
+      - uses: actions/upload-artifact@v4
+        with: { name: horizon-proof, path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
+  tests:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: fix/cem-leg-alias, persist-credentials: false }
+      - run: git rev-parse --short=8 HEAD | grep -qx "$FIX"
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt && rustup default "$(cat tools/ci/rust-version)"
+      - run: cargo fmt --all --check
+      - name: Tests with the fix
+        run: cargo test --locked -p horizon-client --lib mobs::cem
+      - name: The new tests fail without the fix
+        run: |
+          python3 - <<'PY'
+          p='crates/horizon-client/src/mobs/cem.rs'; s=open(p).read()
+          assert s.count(' if !quadruped =>')==4
+          open(p,'w').write(s.replace(' if !quadruped =>',' =>'))
+          PY
+          if cargo test --locked -p horizon-client --lib mobs::cem 2>&1 | tee unfixed.log; then echo '::error::passed without the fix'; exit 1; fi
+          grep -E 'a_quadrupeds_bone_may_be_named_like_another_models_leg .*FAILED' unfixed.log
+        shell: bash
