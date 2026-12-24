@@ -20,7 +20,7 @@ jobs:
       - run: cargo fmt -p horizon-client -- --check
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
       - env: { CARGO_BUILD_JOBS: '2' }
-        run: cargo test --locked -p horizon-client --lib -- commands:: 2>&1 | tail -15
+        run: "cargo test --locked -p horizon-client --lib -- commands:: 2>&1 | tail -15"
       - env: { CARGO_BUILD_JOBS: '1' }
         run: cargo clippy --locked -p horizon-client --all-targets -- -D warnings 2>&1 | tail -40
   app-w2:
