@@ -1,30 +1,52 @@
-name: mac apps
+name: chest boat
 on:
   push:
-    branches: [ci-macapps-fall]
+    branches: [ci-w2]
 permissions:
   contents: read
 defaults:
   run:
     shell: bash
-env: { CARGO_INCREMENTAL: '0' }
+env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: fall, sha: edb842627e962ff2e9fbfff8ff791fd4e9c9d849 }
-    name: app-${{ matrix.name }}
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
+      - uses: actions/checkout@v4
+        with: { ref: afe9f450ab9a4dd9df3bcc3728ce98975eb9667f, persist-credentials: false }
+      - run: rustup toolchain install 1.101 --profile minimal --component rustfmt --component clippy && rustup default 1.101
+      - run: cargo fmt -p horizon-client -- --check
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
+      - env: { CARGO_BUILD_JOBS: '2' }
+        run: cargo test --locked -p horizon-client --lib -- commands:: 2>&1 | tail -15
+      - env: { CARGO_BUILD_JOBS: '1' }
+        run: cargo clippy --locked -p horizon-client --all-targets -- -D warnings 2>&1 | tail -40
+  app-w2:
     runs-on: macos-15
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-        with: { ref: "${{ matrix.sha }}", persist-credentials: false }
+        with: { ref: afe9f450ab9a4dd9df3bcc3728ce98975eb9667f, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
       - run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
       - run: |
           mkdir out && cp target/fast/horizon-official out/horizon-client && cp target/fast/horizon-ctl out/
           git rev-parse HEAD > out/COMMIT; (cd out && shasum -a 256 * | tee SHA256SUMS); tar -czf horizon-proof.tar.gz out
       - uses: actions/upload-artifact@v4
-        with: { name: "horizon-proof-${{ matrix.name }}", path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0, overwrite: true }
+        with: { name: horizon-proof-w2, path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0, overwrite: true }
+  tests-w2:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: afe9f450ab9a4dd9df3bcc3728ce98975eb9667f, persist-credentials: false }
+      - run: rustup toolchain install 1.101 --profile minimal && rustup default 1.101
+      - run: |
+          cargo test --locked -p horizon-client --lib --no-run --message-format=json > "$RUNNER_TEMP/b.json"
+          E=$(python3 -c 'import json,sys; print([m["executable"] for m in map(json.loads,open(sys.argv[1])) if m.get("executable")][-1])' "$RUNNER_TEMP/b.json")
+          mkdir out && cp "$E" out/horizon-client-tests && strip -x out/horizon-client-tests || true
+          codesign -f -s - out/horizon-client-tests; git rev-parse HEAD > out/COMMIT; tar -czf tests.tar.gz out
+      - uses: actions/upload-artifact@v4
+        with: { name: mactests-w2, path: tests.tar.gz, retention-days: 5, compression-level: 0, overwrite: true }
