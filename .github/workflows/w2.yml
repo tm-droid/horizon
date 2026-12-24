@@ -1,0 +1,52 @@
+name: protocol and command fixes
+on:
+  push:
+    branches: [ci-w2]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: fix/older-26-3-serverbound, persist-credentials: false }
+      - run: git rev-parse --short=8 HEAD | grep -qx 1c6df321
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
+      - name: With the fix
+        run: |
+          cargo test --locked -p horizon-protocol --lib 2>&1 | tee "$RUNNER_TEMP/a.log" | grep -E 'a_26_3_client|test result|FAILED|error' 
+          grep -E 'a_26_3_clients_sign_update_reaches_the_server_as_sent .*ok' "$RUNNER_TEMP/a.log"
+          grep -E 'a_26_3_client_spectating_an_entity_is_not_read_as_a_swing .*ok' "$RUNNER_TEMP/a.log"
+      - name: Without the fix
+        run: |
+          python3 - <<'PY'
+          p='crates/horizon-protocol/src/adapter/client_session.rs'; s=open(p).read()
+          for a in ('            && self.version.at_most(ServerVersion::V26_2)\n',' if self.version.at_most(ServerVersion::V26_2) => {\n                sign_update_up'):
+              assert s.count(a)==1, a
+          s=s.replace('            && self.version.at_most(ServerVersion::V26_2)\n','').replace(' if self.version.at_most(ServerVersion::V26_2) => {\n                sign_update_up',' => {\n                sign_update_up')
+          open(p,'w').write(s)
+          PY
+          cargo test --locked -p horizon-protocol --lib a_26_3_client 2>&1 | tee "$RUNNER_TEMP/b.log" || true
+          grep -E 'a_26_3_clients_sign_update_reaches_the_server_as_sent .*FAILED' "$RUNNER_TEMP/b.log"
+          grep -E 'a_26_3_client_spectating_an_entity_is_not_read_as_a_swing .*FAILED' "$RUNNER_TEMP/b.log"
+  slots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      - uses: actions/checkout@v4
+        with: { ref: fix/item-vehicle-slots, persist-credentials: false }
+      - run: git rev-parse --short=8 HEAD | grep -qx b57bf865
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
+      - name: With the fix
+        env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
+        run: |
+          cargo test --locked -p horizon-client --lib -- commands:: 2>&1 | tee "$RUNNER_TEMP/a.log" | grep -E 'slot|test result|FAILED|error'
+          grep -E 'slot_names_reach_a_vehicles_container_by_their_vanilla_ids .*ok' "$RUNNER_TEMP/a.log"
+          grep -E 'chest_boats_and_container_carts_take_commands_by_slot_id .*ignored' "$RUNNER_TEMP/a.log"
