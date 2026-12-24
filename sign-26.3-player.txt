@@ -1,0 +1,39 @@
+== Nightly 2026-12-23 (4d72ee1)
+26.3 player: joined
+26.3 player: clicking the sign
+26.3 player: the sign editor opened; sending the text
+26.3 player: DISCONNECTED: [Errno 54] Connection reset by peer
+== server log
+[19:00:59] [Server thread/INFO]: Done (8.724s)! For help, type "help"
+[19:00:59] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[19:00:59] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[19:00:59] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[19:01:00] [Server thread/INFO]: Proof263[/127.0.0.1:62968] logged in with entity id 1 at (2.5, -60.0, 1.5)
+[19:01:00] [Server thread/INFO]: System chat: Proof263 joined the game
+[19:01:02] [Server thread/INFO]: System chat: Teleported Proof263 to 0.500000, -60.000000, 0.500000
+[19:01:02] [Server thread/INFO]: System chat: Changed the block at 0, -60, 3
+[19:01:02] [Server thread/INFO]: System chat: There are 1 of a max of 20 players online: Proof263
+[19:01:05] [Server thread/INFO]: Proof263 lost connection: needed 72 bytes, 27 left
+[19:01:05] [Server thread/INFO]: System chat: Proof263 left the game
+[19:01:05] [Server thread/INFO]: System chat: 0, -60, 3 has the following block data: ["", "", "", ""]
+[19:01:05] [Server thread/INFO]: System chat: There are 0 of a max of 20 players online: 
+
+== 1c6df321
+26.3 player: joined
+26.3 player: clicking the sign
+26.3 player: the sign editor opened; sending the text
+26.3 player: still connected 4 seconds after sending the text
+== server log
+[19:48:58] [Server thread/INFO]: Done (8.507s)! For help, type "help"
+[19:48:58] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[19:48:58] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[19:48:58] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[19:48:59] [Server thread/INFO]: Proof263[/127.0.0.1:53077] logged in with entity id 1 at (-3.5, -60.0, -4.5)
+[19:48:59] [Server thread/INFO]: System chat: Proof263 joined the game
+[19:49:02] [Server thread/INFO]: System chat: Teleported Proof263 to 0.500000, -60.000000, 0.500000
+[19:49:02] [Server thread/INFO]: System chat: Changed the block at 0, -60, 3
+[19:49:02] [Server thread/INFO]: System chat: There are 1 of a max of 20 players online: Proof263
+[19:49:09] [Server thread/INFO]: Proof263 lost connection: Disconnected
+[19:49:09] [Server thread/INFO]: System chat: Proof263 left the game
+[19:49:09] [Server thread/INFO]: System chat: 0, -60, 3 has the following block data: ["Hello from", "Minecraft 26.3", "", ""]
+[19:49:09] [Server thread/INFO]: System chat: There are 0 of a max of 20 players online: 
