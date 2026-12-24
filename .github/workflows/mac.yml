@@ -25,7 +25,8 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev
       - env: { CARGO_BUILD_JOBS: '2' }
-        run: cargo test --locked -p horizon-core -p horizon-world -p horizon-items -p horizon-client-lib -p horizon-client --lib -- --include-ignored a_type_without_a_namespace unavailable_universes_refuse queried_context_and_ability level_based_values full_adds_only identifier:: loot:: loot_slot_tests merchant:: 2>&1 | tee "$RUNNER_TEMP/t.log" | tail -150; grep -E '^test .*(ok|FAILED)$|test result' "$RUNNER_TEMP/t.log" | tail -80
+        run: |
+          cargo test --locked -p horizon-core -p horizon-world -p horizon-items -p horizon-client-lib -p horizon-client --lib -- --include-ignored a_type_without_a_namespace unavailable_universes_refuse queried_context_and_ability level_based_values full_adds_only identifier:: loot:: loot_slot_tests merchant:: 2>&1 | tee "$RUNNER_TEMP/t.log" | tail -150; grep -E '^test .*(ok|FAILED)$|test result' "$RUNNER_TEMP/t.log" | tail -80
   ready:
     runs-on: ubuntu-latest
     timeout-minutes: 200
