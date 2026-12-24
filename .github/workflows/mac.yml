@@ -1,7 +1,7 @@
-name: fix loot
+name: fix juke
 on:
   push:
-    branches: [ci-fix-loot]
+    branches: [ci-fix-juke]
 permissions:
   contents: read
 defaults:
@@ -19,21 +19,21 @@ jobs:
     steps:
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: 057f7e4e8450f5ac1ab7472a0c30f9adcb3c29f0, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+        with: { ref: 64cc1b4ea2d274f91642750382c33a70f4ef66ef, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
       - if: matrix.side == 'before'
         run: git diff --name-only --diff-filter=M 90d62fb99dca908fc09f367abb51862a47a0c525 HEAD -- crates | grep '\.rs$' | grep -vE 'tests?\.rs$|/tests/' | xargs -r git checkout 90d62fb99dca908fc09f367abb51862a47a0c525 -- && git status --short
       - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev
       - env: { CARGO_BUILD_JOBS: '2' }
         run: |
-          cargo test --locked -p horizon-core -p horizon-world -p horizon-items -p horizon-client-lib -p horizon-client --lib -- --include-ignored a_type_without_a_namespace unavailable_universes_refuse queried_context_and_ability level_based_values full_adds_only identifier:: loot:: loot_slot_tests merchant:: 2>&1 | tee "$RUNNER_TEMP/t.log" | tail -150; grep -E '^test .*(ok|FAILED)$|test result' "$RUNNER_TEMP/t.log" | tail -80
+          cargo test --locked -p horizon-client-core -p horizon-world -p horizon-client-lib -p horizon-client --lib -- --include-ignored jukebox playlist removal 2>&1 | tee "$RUNNER_TEMP/t.log" | tail -150; grep -E '^test .*(ok|FAILED)$|test result' "$RUNNER_TEMP/t.log" | tail -80
   ready:
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: 057f7e4e8450f5ac1ab7472a0c30f9adcb3c29f0, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+        with: { ref: 64cc1b4ea2d274f91642750382c33a70f4ef66ef, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
       - run: git remote add upstream https://github.com/horizon-rust/horizon && git fetch -q --filter=blob:none upstream main
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy && rustup default 1.100.1
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev
@@ -44,11 +44,11 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 057f7e4e8450f5ac1ab7472a0c30f9adcb3c29f0, persist-credentials: false }
+        with: { ref: 64cc1b4ea2d274f91642750382c33a70f4ef66ef, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
       - run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
       - run: |
           mkdir out && cp target/fast/horizon-official out/horizon-client && cp target/fast/horizon-ctl out/
           git rev-parse HEAD > out/COMMIT; (cd out && shasum -a 256 * | tee SHA256SUMS); tar -czf horizon-proof.tar.gz out
       - uses: actions/upload-artifact@v4
-        with: { name: "horizon-proof-loot", path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
+        with: { name: "horizon-proof-juke", path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
