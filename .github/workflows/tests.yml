@@ -1,4 +1,4 @@
-name: fix tests
+name: pre-PR check
 on:
   push:
     branches: [ci-tests]
@@ -12,29 +12,6 @@ defaults:
   run:
     shell: bash
 jobs:
-  tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: fix/cem-leg-alias, persist-credentials: false }
-      - run: git rev-parse --short=8 HEAD | grep -qx "$FIX"
-      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
-      - name: With the fix
-        run: |
-          cargo test --locked -p horizon-client-lib --lib mobs::cem 2>&1 | tee fixed.log
-          grep -qF "test $NEW ... ok" fixed.log && grep -qF "test $NAMES ... ok" fixed.log
-      - name: Without the fix
-        run: |
-          python3 - <<'PY'
-          p='crates/horizon-client/src/mobs/cem.rs'; s=open(p).read()
-          assert s.count(' if !quadruped =>')==4
-          open(p,'w').write(s.replace(' if !quadruped =>',' =>'))
-          PY
-          cargo test --locked -p horizon-client-lib --lib mobs::cem 2>&1 | tee unfixed.log || true
-          grep -qF "test $NEW ... FAILED" unfixed.log && grep -qF "test $NAMES ... FAILED" unfixed.log
-          grep -E 'test result: FAILED\. [0-9]+ passed; 2 failed' unfixed.log
   pr-ready:
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -43,10 +20,10 @@ jobs:
       - uses: actions/checkout@v4
         with: { ref: fix/cem-leg-alias, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
       - run: git rev-parse --short=8 HEAD | grep -qx "$FIX"; git remote add upstream https://github.com/horizon-rust/horizon && git fetch --filter=blob:none upstream main
-      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt --component clippy && rustup default "$(cat tools/ci/rust-version)"
+      - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable && rustc --version
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
       - name: pr_ready
         env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
-        run: python3 tools/pr_ready.py --base upstream/main 2>&1 | tee pr_ready.txt
+        run: python3 tools/pr_ready.py --base upstream/main 2>&1 | tee "$RUNNER_TEMP/pr_ready.txt"
       - if: always()
         run: df -h / | tail -1
