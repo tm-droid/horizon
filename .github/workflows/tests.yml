@@ -1,0 +1,29 @@
+name: pre-PR check
+on:
+  push:
+    branches: [ci-tests]
+permissions:
+  contents: read
+env:
+  FIX: 043681cc
+  NEW: mobs::cem::tests::a_quadrupeds_bone_may_be_named_like_another_models_leg
+  NAMES: mobs::cem::tests::part_names
+defaults:
+  run:
+    shell: bash
+jobs:
+  pr-ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup && df -h /
+      - uses: actions/checkout@v4
+        with: { ref: fix/cem-leg-alias, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+      - run: git rev-parse --short=8 HEAD | grep -qx "$FIX"; git remote add upstream https://github.com/horizon-rust/horizon && git fetch --filter=blob:none upstream main
+      - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable && rustc --version
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
+      - name: pr_ready
+        env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
+        run: python3 tools/pr_ready.py --base upstream/main 2>&1 | tee "$RUNNER_TEMP/pr_ready.txt"
+      - if: always()
+        run: df -h / | tail -1

@@ -1,0 +1,55 @@
+name: translucent entity fix
+on:
+  push:
+    branches: [ci-slime]
+permissions:
+  contents: read
+env:
+  FIX: 9aaed65b
+  BRANCH: fix/pack-translucent-entities
+defaults:
+  run:
+    shell: bash
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: fix/pack-translucent-entities, persist-credentials: false }
+      - run: git rev-parse --short=8 HEAD | grep -qx "$FIX"
+      - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
+      - name: With the fix
+        run: |
+          cargo test --locked -p horizon-client-render --lib -- pack_ post:: material_route late_translucent an_entitys_blended 2>&1 | tee "$RUNNER_TEMP/fixed.log"
+          grep -E 'an_entitys_blended_layers_take_the_translucent_entity_program .*ok' "$RUNNER_TEMP/fixed.log"
+          grep -E 'late_translucent_entities_draw_before_water .*ok' "$RUNNER_TEMP/fixed.log"
+      - name: Without the fix
+        run: |
+          python3 - <<'PY'
+          p='crates/horizon-client-render/src/gfx/pack_entities.rs'; s=open(p).read()
+          a='        ENTITY if drawn[TRANSLUCENT] && layer & super::OIT_ENTITY != 0 => TRANSLUCENT,\n'
+          assert s.count(a)==1; open(p,'w').write(s.replace(a,''))
+          p='crates/horizon-client-render/src/gfx/pack_post.rs'; s=open(p).read()
+          a='matches!(program, BEAM | TRANSLUCENT)'; assert s.count(a)==1
+          open(p,'w').write(s.replace(a,'{ let _ = TRANSLUCENT; matches!(program, BEAM) }'))
+          PY
+          cargo test --locked -p horizon-client-render --lib -- late_translucent an_entitys_blended 2>&1 | tee "$RUNNER_TEMP/unfixed.log" || true
+          grep -E 'test result: FAILED\. 0 passed; 2 failed' "$RUNNER_TEMP/unfixed.log"
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: fix/pack-translucent-entities, persist-credentials: false }
+      - run: git rev-parse --short=8 HEAD | grep -qx "$FIX"
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
+      - name: Build
+        env: { CARGO_INCREMENTAL: '0' }
+        run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
+      - run: |
+          mkdir out && cp target/fast/horizon-official out/horizon-client && cp target/fast/horizon-ctl out/
+          git rev-parse HEAD > out/COMMIT; (cd out && shasum -a 256 * | tee SHA256SUMS); tar -czf horizon-proof.tar.gz out
+      - uses: actions/upload-artifact@v4
+        with: { name: horizon-proof, path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
