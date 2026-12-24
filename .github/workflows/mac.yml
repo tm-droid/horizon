@@ -1,32 +1,53 @@
-name: mac builds
+name: fix text
 on:
   push:
-    branches: [ci-w2-mac]
+    branches: [ci-fix-text]
 permissions:
   contents: read
 defaults:
   run:
     shell: bash
+env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
 jobs:
-  build:
+  tests:
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { name: sign, sha: 1c6df321fcda8c6179a058b1ed741fe6cfbfdad5 }
-          - { name: slots, sha: b57bf865c4bcd68073108cde8377764ce2df9407 }
-    name: build-${{ matrix.name }}
+      matrix: { side: [after, before] }
+    name: tests-${{ matrix.side }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
+      - uses: actions/checkout@v4
+        with: { ref: 7258dd5baa4d2f22830b337dfb7ae09c9dbc0b9a, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+      - if: matrix.side == 'before'
+        run: git diff --name-only --diff-filter=M 90d62fb99dca908fc09f367abb51862a47a0c525 HEAD -- crates | grep '\.rs$' | grep -vE 'tests?\.rs$|/tests/' | xargs -r git checkout 90d62fb99dca908fc09f367abb51862a47a0c525 -- && git status --short
+      - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev
+      - env: { CARGO_BUILD_JOBS: '2' }
+        run: cargo test --locked -p horizon-client --lib -- --include-ignored text_commands_tests scoreboard bossbar 2>&1 | tee "$RUNNER_TEMP/t.log" | tail -150; grep -E '^test .*(ok|FAILED)$|test result' "$RUNNER_TEMP/t.log" | tail -80
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
+      - uses: actions/checkout@v4
+        with: { ref: 7258dd5baa4d2f22830b337dfb7ae09c9dbc0b9a, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+      - run: git remote add upstream https://github.com/horizon-rust/horizon && git fetch -q --filter=blob:none upstream main
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy && rustup default 1.100.1
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev
+      - env: { CARGO_BUILD_JOBS: '1', RUST_TEST_THREADS: '2' }
+        run: sudo systemd-run --scope -q -p MemoryMax=11G -p MemorySwapMax=20G --uid="$(id -u)" --gid="$(id -g)" env "PATH=$PATH" "HOME=$HOME" python3 tools/pr_ready.py --serial-python-tests --base upstream/main
+  mac:
     runs-on: macos-latest
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-        with: { ref: "${{ matrix.sha }}", persist-credentials: false }
+        with: { ref: 7258dd5baa4d2f22830b337dfb7ae09c9dbc0b9a, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
-      - name: Build
-        env: { CARGO_INCREMENTAL: '0' }
-        run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
+      - run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
       - run: |
           mkdir out && cp target/fast/horizon-official out/horizon-client && cp target/fast/horizon-ctl out/
           git rev-parse HEAD > out/COMMIT; (cd out && shasum -a 256 * | tee SHA256SUMS); tar -czf horizon-proof.tar.gz out
       - uses: actions/upload-artifact@v4
-        with: { name: "horizon-proof-${{ matrix.name }}", path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
+        with: { name: "horizon-proof-text", path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
