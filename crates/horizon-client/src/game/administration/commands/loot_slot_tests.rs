@@ -98,6 +98,84 @@ fn item_modify_reads_binomial_counts_and_types_without_a_namespace() {
     });
 }
 
+/// `LimitCount`, `SetItemCountFunction`, `SetItemDamageFunction` and `SetEnchantmentsFunction` take
+/// any number provider, and one that throws or isn't finite reads as 0. A bound Horizon can't
+/// evaluate doesn't limit.
+#[test]
+#[ignore = "daily"]
+fn item_modify_reads_number_providers() {
+    let three = r#"{type:"minecraft:constant",value:3}"#;
+    let twenty = r#"{type:"minecraft:constant",value:20}"#;
+    let add = r#"{type:"minecraft:add",inputs:[1,1]}"#;
+    let half = r#"{type:"minecraft:constant",value:0.5}"#;
+    let zero = r#"{type:"minecraft:div",left:1,right:0}"#;
+    let stored = r#"{type:"minecraft:storage",storage:"test:numbers",path:"a"}"#;
+    let case = r#"{condition:{type:"minecraft:any_of",terms:[]},value:5}"#;
+    let entry = format!("{{data:{three},weight:1}}");
+    let list = format!(r#"{{type:"minecraft:weighted_list",distribution:[{entry}]}}"#);
+    let picked = format!(r#"{{type:"minecraft:number_dispatcher",cases:[{case}],default:{list}}}"#);
+    let limit = |limit: &str| format!(r#"{{type:"minecraft:limit_count",limit:{limit}}}"#);
+    let count = |count: &str| format!(r#"{{type:"minecraft:set_count",count:{count}}}"#);
+    let damage = |damage: &str| format!(r#"{{type:"minecraft:set_damage",damage:{damage}}}"#);
+    let sharpness = |level: &str| {
+        format!(r#"{{type:"set_enchantments",enchantments:{{"minecraft:sharpness":{level}}}}}"#)
+    };
+    with_game(|game| {
+        assert!(game.run_command("setblock 4 200 4 chest"));
+        for (item, modifier, expected) in [
+            ("stone 10", limit("{max:3}"), (3, 0, 0)),
+            ("stone 10", limit(&format!("{{max:{three}}}")), (3, 0, 0)),
+            ("stone 10", limit(&format!("{{min:{twenty}}}")), (20, 0, 0)),
+            ("stone 10", limit("{min:20,max:5}"), (20, 0, 0)),
+            ("stone 10", limit(&format!("{{max:{picked}}}")), (3, 0, 0)),
+            ("stone 10", limit(&format!("{{max:{zero}}}")), (0, 0, 0)),
+            ("stone 10", limit(&format!("{{max:{stored}}}")), (10, 0, 0)),
+            (
+                "stone 10",
+                limit(&format!(
+                    r#"{{min:20,max:{{type:"minecraft:add",inputs:[1,{stored}]}}}}"#
+                )),
+                (20, 0, 0),
+            ),
+            ("stone 10", count(add), (2, 0, 0)),
+            (
+                "stone 10",
+                count(&format!(r#"{{type:"uniform",min:{add},max:{add}}}"#)),
+                (2, 0, 0),
+            ),
+            ("iron_sword", damage("0.5"), (1, 125, 0)),
+            ("iron_sword", damage(half), (1, 125, 0)),
+            (
+                "iron_sword",
+                damage(&format!(r#"{{type:"uniform",min:{half},max:{half}}}"#)),
+                (1, 125, 0),
+            ),
+            (
+                "iron_sword",
+                damage(r#"{type:"minecraft:mul",inputs:[0.5,1.0]}"#),
+                (1, 125, 0),
+            ),
+            (
+                "iron_sword",
+                damage(r#"{type:"minecraft:div",left:1.0,right:0.0}"#),
+                (1, 250, 0),
+            ),
+            ("iron_sword", sharpness(add), (1, 0, 2)),
+            ("iron_sword", sharpness(zero), (1, 0, 0)),
+        ] {
+            assert!(game.run_command(&format!(
+                "item replace block 4 200 4 container.0 with minecraft:{item}"
+            )));
+            assert!(game.run_command(&format!("item modify block 4 200 4 container.0 {modifier}")));
+            let found = game.slot_get(&Slot::Block([4, 200, 4], 0)).map(|s| {
+                let level = s.enchantment_level("minecraft:sharpness");
+                (s.count, s.damage, level)
+            });
+            assert_eq!(found.unwrap_or_default(), expected, "{modifier}");
+        }
+    });
+}
+
 #[test]
 #[ignore = "daily"]
 fn loot_empty_replace_jukebox_preserves_music_disc_13() {

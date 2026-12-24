@@ -3429,13 +3429,11 @@ impl<R: RandomSource> LootContext<'_, R> {
                     stack.enchant(&id, level);
                 }
                 "minecraft:limit_count" => {
-                    let limit = &f["limit"];
-                    if let Some(min) = limit["min"].as_i64() {
-                        stack.count = stack.count.max(min as u32);
-                    }
-                    if let Some(max) = limit["max"].as_i64() {
-                        stack.count = stack.count.min(max as u32);
-                    }
+                    use horizon_world::loot::{basic_provider, limit_count};
+                    let count = limit_count(&f["limit"], stack.count as i32, |v| {
+                        basic_provider(v).then(|| Self::int_number(v, random))
+                    });
+                    stack.count = count.max(0) as u32;
                 }
                 // SetNameFunction.run: the component the target names
                 // (custom_name by default), set as a chest's roll sets it. As in
@@ -6901,6 +6899,60 @@ mod tests {
         let data = drops[0].data().expect("components");
         assert_eq!(data.custom_name_plain().as_deref(), Some("Loot"));
         assert!(data.other("minecraft:custom_data").is_some(), "{data:?}");
+    }
+
+    /// `IntLimit.CODEC`'s bounds are `ContextIntProvider`s, `min` drawn before `max`.
+    #[test]
+    fn limit_count_takes_number_providers() {
+        let items = Items::for_tests(HashMap::new());
+        let props = horizon_world::chunk::BlockProperties::new();
+        let roll = |limit: Value, random: &mut LegacyRandom| {
+            let table = json!({"pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"minecraft:stone",
+                "modifier":[
+                    {"type":"minecraft:set_count","count":10},
+                    {"type":"minecraft:limit_count","limit":limit}
+                ]}]}]});
+            let drops = ctx(&items, None, &props, "").evaluate(&table, random);
+            drops.iter().map(|s| s.count).sum::<u32>()
+        };
+        for (limit, count) in [
+            (json!({}), 10),
+            (json!({"max":3}), 3),
+            (json!({"min":20}), 20),
+            (json!({"min":4,"max":16}), 10),
+            (json!({"max":{"type":"minecraft:constant","value":3}}), 3),
+            (json!({"min":{"type":"minecraft:constant","value":20}}), 20),
+            (
+                json!({"max":{"type":"minecraft:binomial","n":7,"p":1.0}}),
+                7,
+            ),
+            (json!({"min":20,"max":5}), 20),
+            (json!({"max":{"type":"minecraft:constant","value":0}}), 0),
+            // A provider this engine can't evaluate doesn't limit.
+            (json!({"max":{"type":"minecraft:add","inputs":[1,2]}}), 10),
+            (
+                json!({"max":{"type":"minecraft:uniform","min":1,
+                    "max":{"type":"minecraft:add","inputs":[1,2]}}}),
+                10,
+            ),
+            (
+                json!({"min":20,"max":{"type":"minecraft:binomial","n":7,
+                    "p":{"type":"minecraft:mul","inputs":[0.5,2.0]}}}),
+                20,
+            ),
+        ] {
+            let label = limit.to_string();
+            assert_eq!(roll(limit, &mut LegacyRandom::new(7)), count, "{label}");
+        }
+        let mut expected = LegacyRandom::new(7);
+        roll(json!({}), &mut expected);
+        let min = 11 + expected.next_int_bound(10).unwrap();
+        expected.next_int_bound(20).unwrap();
+        let mut random = LegacyRandom::new(7);
+        let limit = json!({"min":{"type":"minecraft:uniform","min":11,"max":20},
+            "max":{"type":"minecraft:uniform","min":21,"max":40}});
+        assert_eq!(roll(limit, &mut random), min as u32);
+        assert_eq!(random.next_long(), expected.next_long());
     }
 
     /// `SetContainerContentsFunction` fills the named container component
