@@ -1,7 +1,7 @@
-name: fix juke2
+name: combined
 on:
   push:
-    branches: [ci-fix-juke2]
+    branches: [ci-combined-14]
 permissions:
   contents: read
 defaults:
@@ -9,33 +9,30 @@ defaults:
     shell: bash
 env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
 jobs:
+  app:
+    runs-on: macos-14
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 7a67f090f57c022716d7c4bacbea853847bd7ed5, persist-credentials: false }
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
+      - run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
+      - run: |
+          mkdir out && cp target/fast/horizon-official out/horizon-client && cp target/fast/horizon-ctl out/
+          git rev-parse HEAD > out/COMMIT; (cd out && shasum -a 256 * | tee SHA256SUMS); tar -czf horizon-proof.tar.gz out
+      - uses: actions/upload-artifact@v4
+        with: { name: horizon-proof-combined, path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
   tests:
-    strategy:
-      fail-fast: false
-      matrix: { side: [after, before] }
-    name: tests-${{ matrix.side }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+    runs-on: macos-14
+    timeout-minutes: 150
     steps:
-      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: 34329c13c8916ebbf9d42362b94d764fbe82788b, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
-      - if: matrix.side == 'before'
-        run: git diff --name-only --diff-filter=M 90d62fb99dca908fc09f367abb51862a47a0c525 HEAD -- crates | grep '\.rs$' | grep -vE 'tests?\.rs$|/tests/' | xargs -r git checkout 90d62fb99dca908fc09f367abb51862a47a0c525 -- && git status --short
-      - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
-      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
-      - env: { CARGO_BUILD_JOBS: '2' }
-        run: |
-          cargo test --locked -p horizon-world --lib -- --include-ignored removal 2>&1 | tee "$RUNNER_TEMP/t.log" | tail -150; grep -E '^test .*(ok|FAILED)$|test result' "$RUNNER_TEMP/t.log" | tail -80
-  ready:
-    runs-on: ubuntu-latest
-    timeout-minutes: 200
-    steps:
-      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
-      - uses: actions/checkout@v4
-        with: { ref: 34329c13c8916ebbf9d42362b94d764fbe82788b, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
-      - run: git remote add upstream https://github.com/horizon-rust/horizon && git fetch -q --filter=blob:none upstream main
-      - run: rustup toolchain install 1.101 --profile minimal --component rustfmt --component clippy && rustup default 1.101
-      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
-      - env: { CARGO_BUILD_JOBS: '1', RUST_TEST_THREADS: '2' }
-        run: sudo systemd-run --scope -q -p MemoryMax=11G -p MemorySwapMax=20G --uid="$(id -u)" --gid="$(id -g)" env "PATH=$PATH" "HOME=$HOME" python3 tools/pr_ready.py --serial-python-tests --base upstream/main
+        with: { ref: 7a67f090f57c022716d7c4bacbea853847bd7ed5, persist-credentials: false }
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
+      - run: |
+          cargo test --locked -p horizon-client --lib --no-run --message-format=json > "$RUNNER_TEMP/b.json"
+          E=$(python3 -c 'import json,sys; print([m["executable"] for m in map(json.loads,open(sys.argv[1])) if m.get("executable")][-1])' "$RUNNER_TEMP/b.json")
+          mkdir out && cp "$E" out/horizon-client-tests && strip -x out/horizon-client-tests || true
+          codesign -f -s - out/horizon-client-tests; git rev-parse HEAD > out/COMMIT; tar -czf tests.tar.gz out
+      - uses: actions/upload-artifact@v4
+        with: { name: horizon-tests-combined, path: tests.tar.gz, retention-days: 5, compression-level: 0 }
