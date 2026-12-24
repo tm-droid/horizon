@@ -1903,7 +1903,6 @@ fn down(
         | cb::ADD_ENTITY
         | cb::BLOCK_ENTITY_DATA
         | cb::BLOCK_UPDATE
-        | cb::ADD_TRANSIENT_BLOCK
         | cb::SECTION_BLOCKS_UPDATE
         | cb::LEVEL_EVENT
         | cb::BLOCK_EVENT
@@ -1960,10 +1959,6 @@ fn renumber(ids: &Ids, p: &mut play::Clientbound) -> Option<()> {
             Some(())
         }
         play::Clientbound::BlockUpdate(b) => {
-            b.state = state_down(ids, b.state);
-            Some(())
-        }
-        play::Clientbound::AddTransientBlock(b) => {
             b.state = state_down(ids, b.state);
             Some(())
         }
