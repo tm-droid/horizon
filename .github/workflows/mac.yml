@@ -15,7 +15,7 @@ jobs:
     steps:
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: 180722f6f232ead48a30aec74c5a88b72106985f, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+        with: { ref: 0f5d42d2862d78d600c2660ba3e33b94dc42e013, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
       - run: rustup toolchain install 1.101 --profile minimal --component rustfmt && rustup default 1.101
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
       - env: { CARGO_BUILD_JOBS: '2' }
@@ -28,7 +28,7 @@ jobs:
     steps:
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: 180722f6f232ead48a30aec74c5a88b72106985f, persist-credentials: false, fetch-depth: 1, filter: 'blob:none' }
+        with: { ref: 0f5d42d2862d78d600c2660ba3e33b94dc42e013, persist-credentials: false, fetch-depth: 1, filter: 'blob:none' }
       - run: rustup toolchain install 1.101 --profile minimal --component clippy && rustup default 1.101
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
       - env: { CARGO_BUILD_JOBS: '2' }
@@ -40,7 +40,7 @@ jobs:
     steps:
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: 180722f6f232ead48a30aec74c5a88b72106985f, persist-credentials: false, fetch-depth: 1, filter: 'blob:none' }
+        with: { ref: 0f5d42d2862d78d600c2660ba3e33b94dc42e013, persist-credentials: false, fetch-depth: 1, filter: 'blob:none' }
       - run: rustup toolchain install 1.101 --profile minimal  && rustup default 1.101
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
       - env: { CARGO_BUILD_JOBS: '2' }
@@ -52,7 +52,7 @@ jobs:
     steps:
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: 180722f6f232ead48a30aec74c5a88b72106985f, persist-credentials: false, fetch-depth: 1, filter: 'blob:none' }
+        with: { ref: 0f5d42d2862d78d600c2660ba3e33b94dc42e013, persist-credentials: false, fetch-depth: 1, filter: 'blob:none' }
       - run: rustup toolchain install 1.101 --profile minimal  && rustup default 1.101
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
       - env: { CARGO_BUILD_JOBS: '2' }
