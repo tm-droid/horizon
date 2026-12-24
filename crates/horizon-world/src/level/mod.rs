@@ -1163,6 +1163,11 @@ pub trait LevelAccess: BlockEntityNeighbors {
     fn block_entity_is_container(&self, _pos: BlockPos) -> bool {
         false
     }
+    /// `BlockState.is(TagKey)` by the level's own block tags, its data packs'
+    /// included. The default has none: the caller asks vanilla's tag.
+    fn in_block_tag(&self, _state: BlockStateId, _tag: &str) -> Option<bool> {
+        None
+    }
     /// `ContainerOpenersCounter.recheckOpenCount` for the chest or ender chest
     /// block entity at `pos`: recounts its openers and returns the previous
     /// and new counts (the caller plays open/close effects when they change),
