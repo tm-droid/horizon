@@ -1,0 +1,27 @@
+name: mod api
+on:
+  push:
+    branches: [ci-modapi]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0' }
+jobs:
+  api:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: text, sha: fa1de0ffcef91447076851b1bc1b354280ca50ae }
+          - { name: vehicle, sha: 2738aeb5b9e7d31f3d82f19c6eb9371f38aa2791 }
+    name: api-${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.sha }}", persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+      - run: rustup toolchain install 1.101 --profile minimal && rustup default 1.101
+      - run: git fetch -q https://github.com/horizon-rust/horizon main && python3 tools/check_mod_api_unchanged.py --base "$(git merge-base HEAD FETCH_HEAD)" --allow-added
