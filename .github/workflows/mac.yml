@@ -1,31 +1,54 @@
-name: mod api
+name: fix vehicle
 on:
   push:
-    branches: [ci-modapi]
+    branches: [ci-fix-vehicle]
 permissions:
   contents: read
 defaults:
   run:
     shell: bash
-env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0' }
+env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
 jobs:
-  api:
+  tests:
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { name: on, sha: 554fd227fe00d2f840e355aa65fd3374796af8fa }
-          - { name: text, sha: 7258dd5baa4d2f22830b337dfb7ae09c9dbc0b9a }
-          - { name: loot, sha: 057f7e4e8450f5ac1ab7472a0c30f9adcb3c29f0 }
-          - { name: juke, sha: 64cc1b4ea2d274f91642750382c33a70f4ef66ef }
-          - { name: fall, sha: edb842627e962ff2e9fbfff8ff791fd4e9c9d849 }
-          - { name: w2, sha: afe9f450ab9a4dd9df3bcc3728ce98975eb9667f }
-    name: api-${{ matrix.name }}
+      matrix: { side: [after, before] }
+    name: tests-${{ matrix.side }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
-      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: "${{ matrix.sha }}", persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
-      - run: rustup toolchain install 1.101 --profile minimal && rustup default 1.101
-      - run: git fetch -q https://github.com/horizon-rust/horizon main && python3 tools/check_mod_api_unchanged.py --base "$(git merge-base HEAD FETCH_HEAD)" --allow-added
+        with: { ref: abe61d5cf44a6eec988fed621a271d04bbaab663, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+      - if: matrix.side == 'before'
+        run: git diff --name-only --diff-filter=M 9f858b26756878bd6084b579cd5d289c83c5a1ad HEAD -- crates | grep '\.rs$' | grep -vE 'tests?\.rs$|/tests/' | xargs -r git checkout 9f858b26756878bd6084b579cd5d289c83c5a1ad -- && git status --short
+      - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
+      - env: { CARGO_BUILD_JOBS: '2' }
+        run: |
+          cargo test --locked -p horizon-client --lib -- --include-ignored a_vehicle_item_is_the_type dispenser:: boats:: minecarts:: block_entity_item:: 2>&1 | tee "$RUNNER_TEMP/t.log" | tail -150; grep -E '^test .*(ok|FAILED)$|test result' "$RUNNER_TEMP/t.log" | tail -80
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
+      - uses: actions/checkout@v4
+        with: { ref: abe61d5cf44a6eec988fed621a271d04bbaab663, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+      - run: git remote add upstream https://github.com/horizon-rust/horizon && git fetch -q --filter=blob:none upstream main
+      - run: rustup toolchain install 1.101 --profile minimal --component rustfmt --component clippy && rustup default 1.101
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
+      - env: { CARGO_BUILD_JOBS: '1', RUST_TEST_THREADS: '2' }
+        run: sudo systemd-run --scope -q -p MemoryMax=11G -p MemorySwapMax=20G --uid="$(id -u)" --gid="$(id -g)" env "PATH=$PATH" "HOME=$HOME" python3 tools/pr_ready.py --serial-python-tests --base upstream/main
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: abe61d5cf44a6eec988fed621a271d04bbaab663, persist-credentials: false }
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
+      - run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
+      - run: |
+          mkdir out && cp target/fast/horizon-official out/horizon-client && cp target/fast/horizon-ctl out/
+          git rev-parse HEAD > out/COMMIT; (cd out && shasum -a 256 * | tee SHA256SUMS); tar -czf horizon-proof.tar.gz out
+      - uses: actions/upload-artifact@v4
+        with: { name: "horizon-proof-vehicle", path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
