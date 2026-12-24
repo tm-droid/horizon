@@ -17,7 +17,9 @@ dispenser oracle
 every item entity (position, motion, stack), level events, sounds, game events
 and the level random. Motions from an item's own unseeded random ("~") are
 compared within their spread. Deterministic ore, spawner and sculk mining cases
-cover XP values and RNG advancement with block drops and Silk Touch on/off.
+cover XP values and RNG advancement with block drops and Silk Touch on/off,
+and a jukebox under a single chest pops its record over that chest, without the
+random draws of one with nothing above it.
 """
 import json
 import os
@@ -191,6 +193,24 @@ def mining_experience_cases(facts, only):
                            'remove': {'op': 'mine', 'item': tool}}
 
 
+def playlist_jukebox_cases(facts, only):
+    """`JukeboxBlockEntity.popOutTheItem` under a playlist container, and without one."""
+    if only and only not in 'jukebox':
+        return
+    states = d.States(facts)
+    chest = states.get('chest', type='single', facing='north', waterlogged='false')
+    for seed in (0, 1, 42, 123456789):
+        for above in (True, False):
+            cells = [[0, 0, 0, states.get('jukebox', has_record='true', playlist_mode='true' if above else 'false')]]
+            items = [[0, 0, 0, 0, plain('music_disc_cat')]]
+            if above:
+                cells.append([0, 1, 0, chest])
+                items.append([0, 1, 0, 0, plain('music_disc_13')])
+            for op in ({'op': 'set', 'state': states.get('air'), 'flags': 3}, {'op': 'destroy', 'drop': True},
+                       {'op': 'remove'}, {'op': 'mine', 'item': plain('diamond_axe')}):
+                yield {'seed': seed, 'mode': 'remove', 'pos': [0, 0, 0], 'cells': cells, 'items': items, 'remove': op}
+
+
 def describe(case, facts):
     cells = ' '.join(f'{c[0]},{c[1]},{c[2]}={facts.describe(c[3])}' for c in case['cells'])
     op = dict(case['remove'])
@@ -212,6 +232,7 @@ def main():
     work = lab.LOCAL / 'block-removal-parity'
     work.mkdir(parents=True, exist_ok=True)
     all_cases = list(mining_experience_cases(facts, args.only))
+    all_cases.extend(playlist_jukebox_cases(facts, args.only))
     all_cases.extend(cases(facts, args.count, args.seed, args.only, not args.survival_only))
     (work / 'cases.jsonl').write_text(''.join(json.dumps(case) + '\n' for case in all_cases))
     classes = work / 'classes'

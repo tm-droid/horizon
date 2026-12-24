@@ -697,37 +697,58 @@ fn a_silent_disc_joins_the_playlist_above_it() {
     });
 }
 
-/// `JukeboxBlockEntity.popOutTheItem` in playlist mode: the disc comes out
-/// above the chest, not inside it, by hand and when the jukebox breaks.
+/// `JukeboxBlockEntity.popOutTheItem` asks `isInPlaylistMode`, by hand and when
+/// the jukebox breaks: the disc comes out above the container, not inside it,
+/// whichever one the world's `#jukebox_containers` has.
 #[test]
 #[ignore = "daily"]
 fn a_disc_pops_out_over_the_playlist_chest() {
     use horizon_core::position::BlockPos;
+    /// Where the disc appears under `container`: by hand, then broken.
+    fn popped(game: &mut Game<'_>, container: &str) -> [Vec3; 2] {
+        [true, false].map(|by_hand| {
+            place_playlist(game, true, &[]);
+            let registry = game.pack.assets.registry;
+            let state = registry.default_state(container).unwrap();
+            let air = registry.default_state("minecraft:air").unwrap();
+            game.world.set(0, 65, 0, state).unwrap();
+            game.world
+                .block_entities
+                .insert((0, 65, 0), BlockEntity::for_block(container).unwrap());
+            game.dropped.clear();
+            if by_hand {
+                assert!(click(game, [0, 64, 0], None), "the empty hand pops it out");
+            } else {
+                game.with_level(|b, level, ticks| {
+                    b.set_block(
+                        level,
+                        ticks,
+                        BlockPos::new(0, 64, 0),
+                        air,
+                        horizon_world::level::flags::UPDATE_ALL,
+                    )
+                });
+            }
+            assert_eq!(game.dropped.len(), 1, "{container}");
+            game.dropped[0].position
+        })
+    }
     let over = Vec3::new(0.5, 66.200_000_047_683_72, 0.5);
     with_game(|game| {
-        place_playlist(game, true, &[]);
-        assert!(click(game, [0, 64, 0], None), "the empty hand pops it out");
-        assert_eq!(game.dropped.len(), 1);
-        assert_eq!(game.dropped[0].position, over, "by hand");
-        game.dropped.clear();
-
-        place_playlist(game, true, &[]);
-        let air = game
-            .pack
-            .assets
-            .registry
-            .default_state("minecraft:air")
-            .unwrap();
-        game.with_level(|b, level, ticks| {
-            b.set_block(
-                level,
-                ticks,
-                BlockPos::new(0, 64, 0),
-                air,
-                horizon_world::level::flags::UPDATE_ALL,
-            )
-        });
-        assert_eq!(game.dropped.len(), 1);
-        assert_eq!(game.dropped[0].position, over, "broken");
+        assert_eq!(popped(game, "minecraft:chest"), [over; 2]);
+        for at in popped(game, "minecraft:barrel") {
+            assert!(at.y < 66.0, "a barrel is not in the tag: {at:?}");
+        }
+        // A data pack's tag.
+        let mut items = game.items().clone();
+        items
+            .block_tags
+            .get_mut("minecraft:jukebox_containers")
+            .unwrap()
+            .extend(["minecraft:barrel", "minecraft:furnace"].map(str::to_owned));
+        game.server_items = Some(Arc::new(items));
+        for container in ["minecraft:barrel", "minecraft:furnace"] {
+            assert_eq!(popped(game, container), [over; 2], "{container}");
+        }
     });
 }

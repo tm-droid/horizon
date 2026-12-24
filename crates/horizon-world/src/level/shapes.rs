@@ -36,7 +36,10 @@ impl Behaviours {
     ) -> bool {
         let above_pos = above(pos);
         let above_state = level.block_state(above_pos);
-        self.in_set(above_state, &self.tags.jukebox_containers)
+        let tagged = level
+            .in_block_tag(above_state, "minecraft:jukebox_containers")
+            .unwrap_or_else(|| self.in_set(above_state, &self.tags.jukebox_containers));
+        tagged
             && level.block_entity_is_container(above_pos)
             && !(self.instance_of(above_state, Class::Chest)
                 && self.table.text(above_state, self.props.kind) != "single")

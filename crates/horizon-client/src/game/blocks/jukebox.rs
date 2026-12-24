@@ -537,10 +537,12 @@ impl Game<'_> {
         }
         if let Some(record) = record {
             // `new ItemEntity` moves it with its own random.
-            let playlist = self.playlist_chest(pos).is_some();
+            let p = BlockPos::new(pos[0], pos[1], pos[2]);
+            let playlist =
+                self.with_level_dry(|b, level, _| b.jukebox_is_in_playlist_mode(level, p));
             let at = horizon_world::level::removal::jukebox_pop_position(
                 &mut self.world.random,
-                horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]),
+                p,
                 playlist,
             );
             self.spawn_item_own(record, at, 10);
@@ -590,6 +592,7 @@ impl Game<'_> {
             let Some(BlockEntity::Jukebox(j)) = self.world.block_entities.get_mut(&key) else {
                 return false;
             };
+            // Vanilla clears it without `setChanged`; only a replay saves the chunk.
             j.playlist_slot = None;
             let Some(song) = song else {
                 return false;

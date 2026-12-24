@@ -893,6 +893,10 @@ impl LevelAccess for GameLevel<'_> {
             None => false,
         }
     }
+    /// `BlockState.is(TagKey)` by the open world's tags, as `Items` has them.
+    fn in_block_tag(&self, state: BlockStateId, tag: &str) -> Option<bool> {
+        Some(self.items.block_in_tag(tag, &self.facts.get(state).name))
+    }
     /// `ContainerOpenersCounter.recheckOpeners` for the block entity at `pos`,
     /// through `ChestBlock.tick`, `EnderChestBlock.tick` and `BarrelBlock.tick`:
     /// the count a recount of the players with that container open finds, and
