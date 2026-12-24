@@ -1,6 +1,6 @@
 //! `/item` (ItemCommands) and `if items`/`if slots`: addressing the item
 //! slots of the player, mobs, armor stands, item frames and containers.
-use super::{Arg, Context, Game, R, Target, err};
+use super::{Arg, Context, Game, R, Target, compute::ComputeContext, err};
 use horizon_client::{
     command::{
         CommandError,
@@ -1270,14 +1270,21 @@ impl Game<'_> {
         origin: [f64; 3],
         depth: u32,
     ) -> Option<ItemStack> {
-        use horizon_core::{identifier::full, random::RandomSource};
+        use horizon_core::identifier::full;
+        use horizon_core::random::{LegacyRandom, RandomSource};
         use serde_json::Value;
         if depth > 16 {
             return stack;
         }
-        let int = |v: &Value, rng: &mut horizon_core::random::LegacyRandom| -> i32 {
+        let int = |game: &mut Self, v: &Value, rng: &mut LegacyRandom| -> i32 {
             if let Some(n) = v.as_f64() {
                 return n as i32;
+            }
+            if !horizon_world::loot::basic_provider(v) && game.knows_provider(v) {
+                // ContextIntProvider.getInt: an ArithmeticException reads as 0.
+                return game
+                    .provider_int(v, &ComputeContext::default(), 0)
+                    .unwrap_or(0);
             }
             let min = v["min"].as_f64().unwrap_or(0.) as i32;
             let max = v["max"].as_f64().unwrap_or(0.) as i32;
@@ -1337,7 +1344,7 @@ impl Game<'_> {
                         }
                     }
                     "minecraft:set_count" => {
-                        let n = int(&m["count"], rng);
+                        let n = int(self, &m["count"], rng);
                         let base = if m["add"].as_bool() == Some(true) {
                             stack.count as i32
                         } else {
@@ -1351,14 +1358,16 @@ impl Game<'_> {
                         stack.count = (base + n).clamp(0, max as i32) as u32;
                     }
                     "minecraft:limit_count" => {
-                        let min = m["limit"]["min"].as_i64().or(m["limit"].as_i64());
-                        let max = m["limit"]["max"].as_i64().or(m["limit"].as_i64());
-                        if let Some(min) = min {
-                            stack.count = stack.count.max(min as u32);
-                        }
-                        if let Some(max) = max {
-                            stack.count = stack.count.min(max as u32);
-                        }
+                        let limit = &m["limit"];
+                        let count = match limit.as_i64() {
+                            Some(exact) => exact as i32,
+                            None => horizon_world::loot::limit_count(
+                                limit,
+                                stack.count as i32,
+                                |v| self.knows_provider(v).then(|| int(self, v, rng)),
+                            ),
+                        };
+                        stack.count = count.max(0) as u32;
                     }
                     "minecraft:set_damage" => {
                         let max = self
@@ -1367,11 +1376,20 @@ impl Game<'_> {
                             .get(&stack.item)
                             .map_or(0, |i| i.max_damage);
                         if max > 0 {
-                            let f = match m["damage"].as_f64() {
+                            let damage = &m["damage"];
+                            let literal = damage["min"].is_number() && damage["max"].is_number();
+                            let f = match damage.as_f64() {
                                 Some(f) => f as f32,
+                                // ContextFloatProvider.getFloat: an ArithmeticException or a
+                                // non-finite value reads as 0.
+                                None if !literal && self.knows_provider(damage) => self
+                                    .provider_float(damage, &ComputeContext::default(), 0)
+                                    .ok()
+                                    .filter(|f| f.is_finite())
+                                    .unwrap_or(0.),
                                 None => {
-                                    let lo = m["damage"]["min"].as_f64().unwrap_or(0.) as f32;
-                                    let hi = m["damage"]["max"].as_f64().unwrap_or(0.) as f32;
+                                    let lo = damage["min"].as_f64().unwrap_or(0.) as f32;
+                                    let hi = damage["max"].as_f64().unwrap_or(0.) as f32;
                                     lo + rng.next_float() * (hi - lo)
                                 }
                             };
@@ -1411,7 +1429,7 @@ impl Game<'_> {
                             &mut d.enchantments
                         };
                         for (id, level) in m["enchantments"].as_object().into_iter().flatten() {
-                            let n = int(level, rng).clamp(0, 255) as u32;
+                            let n = int(self, level, rng).clamp(0, 255) as u32;
                             let id: std::sync::Arc<str> = if id.contains(':') {
                                 id.as_str().into()
                             } else {

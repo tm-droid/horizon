@@ -2959,15 +2959,9 @@ impl<R: RandomSource> Context<'_, R> {
                 stack.count = base + self.int(&f["count"]);
             }
             "minecraft:limit_count" => {
-                let limit = &f["limit"];
-                let mut count = stack.get_count();
-                if let Some(min) = int_value(&limit["min"]) {
-                    count = count.max(min as i32);
-                }
-                if let Some(max) = int_value(&limit["max"]) {
-                    count = count.min(max as i32);
-                }
-                stack.count = count;
+                stack.count = limit_count(&f["limit"], stack.get_count(), |v| {
+                    basic_provider(v).then(|| self.int(v))
+                });
             }
             "minecraft:set_damage" => {
                 let max = data.facts(&stack.item).max_damage;
@@ -4300,6 +4294,43 @@ impl<R: RandomSource> Context<'_, R> {
 struct Choice<'v> {
     entry: &'v Value,
     item: Option<String>,
+}
+/// Whether `v` is a number provider made of `types` alone, itself and every one inside it. `named`
+/// answers for the id of a provider; a provider's `condition` is not looked into.
+pub fn knows_provider(v: &Value, types: &[&str], named: &dyn Fn(&str) -> bool) -> bool {
+    let fields = |o: &serde_json::Map<String, Value>| {
+        o.iter().all(|(key, v)| match v {
+            Value::String(kind) if key == "type" => types.contains(&&*full(kind)),
+            _ => key == "condition" || knows_provider(v, types, named),
+        })
+    };
+    match v {
+        Value::Number(_) => true,
+        Value::String(id) => named(id),
+        Value::Array(list) => list.iter().all(|v| match v {
+            // A dispatcher's case or a weighted entry holds providers without being one.
+            Value::Object(o) if !o.contains_key("type") => fields(o),
+            _ => knows_provider(v, types, named),
+        }),
+        Value::Object(o) => o.contains_key("type") && fields(o),
+        _ => false,
+    }
+}
+/// [`knows_provider`] for the providers the loot engines evaluate to an int.
+pub fn basic_provider(v: &Value) -> bool {
+    let types = [
+        "minecraft:constant",
+        "minecraft:uniform",
+        "minecraft:binomial",
+    ];
+    knows_provider(v, &types, &|_| false)
+}
+/// `IntLimit.clamp`: `min` is evaluated before `max`, and a `max` under `min` counts as `min`. A
+/// bound without a value from `int`, absent or not one the caller can evaluate, doesn't limit.
+pub fn limit_count(limit: &Value, count: i32, mut int: impl FnMut(&Value) -> Option<i32>) -> i32 {
+    let [min, max] = ["min", "max"].map(|key| int(&limit[key]));
+    let min = min.unwrap_or(i32::MIN);
+    count.clamp(min, max.unwrap_or(i32::MAX).max(min))
 }
 /// `SetEnchantmentsFunction.run`: set each enchantment in `map` to its level
 /// clamped to 0..=255 (`add` adds it to the level already there first) and
@@ -6716,6 +6747,57 @@ mod native_kinds_tests {
         let linear =
             serde_json::json!({"type": "linear", "base": 2.0, "per_level_above_first": 3.0});
         assert_eq!(level_value(&linear, 3), 8.0);
+    }
+
+    /// `IntLimit.CODEC`'s bounds are `ContextIntProvider`s, `min` drawn before `max`.
+    #[test]
+    fn limit_count_takes_number_providers() {
+        let roll = |limit: &str, random: &mut LegacyRandom| {
+            let data = table(
+                "limit_count",
+                &format!(
+                    r#"{{"pools":[{{"rolls":1,"entries":[{{"type":"minecraft:item","name":"minecraft:stone"}}],
+                        "modifier":[{{"type":"minecraft:set_count","count":10}},
+                            {{"type":"minecraft:limit_count","limit":{limit}}}]}}]}}"#
+                ),
+            );
+            let items = data.roll("minecraft:test", random, 0.0, None, None);
+            items.iter().map(|s| s.count).sum::<i32>()
+        };
+        for (limit, count) in [
+            ("{}", 10),
+            (r#"{"max":3}"#, 3),
+            (r#"{"min":20}"#, 20),
+            (r#"{"min":4,"max":16}"#, 10),
+            (r#"{"max":{"type":"minecraft:constant","value":3}}"#, 3),
+            (r#"{"min":{"type":"minecraft:constant","value":20}}"#, 20),
+            (r#"{"max":{"type":"minecraft:binomial","n":7,"p":1.0}}"#, 7),
+            (r#"{"min":20,"max":5}"#, 20),
+            (r#"{"max":{"type":"minecraft:constant","value":0}}"#, 0),
+            // A provider this engine can't evaluate doesn't limit.
+            (r#"{"max":{"type":"minecraft:add","inputs":[1,2]}}"#, 10),
+            (
+                r#"{"max":{"type":"minecraft:uniform","min":1,
+                    "max":{"type":"minecraft:add","inputs":[1,2]}}}"#,
+                10,
+            ),
+            (
+                r#"{"min":20,"max":{"type":"minecraft:binomial","n":7,
+                    "p":{"type":"minecraft:mul","inputs":[0.5,2.0]}}}"#,
+                20,
+            ),
+        ] {
+            assert_eq!(roll(limit, &mut LegacyRandom::new(7)), count, "{limit}");
+        }
+        let mut expected = LegacyRandom::new(7);
+        roll("{}", &mut expected);
+        let min = 11 + expected.next_int_bound(10).unwrap();
+        expected.next_int_bound(20).unwrap();
+        let mut random = LegacyRandom::new(7);
+        let limit = r#"{"min":{"type":"minecraft:uniform","min":11,"max":20},
+            "max":{"type":"minecraft:uniform","min":21,"max":40}}"#;
+        assert_eq!(roll(limit, &mut random), min);
+        assert_eq!(random.next_long(), expected.next_long());
     }
 
     #[test]
