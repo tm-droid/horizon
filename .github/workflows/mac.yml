@@ -1,32 +1,33 @@
-name: mac apps
+name: unit tests
 on:
   push:
-    branches: [ci-macapps]
+    branches: [ci-unit]
 permissions:
   contents: read
 defaults:
   run:
     shell: bash
-env: { CARGO_INCREMENTAL: '0' }
+env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0', CARGO_BUILD_JOBS: '2' }
 jobs:
-  build:
+  unit:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: text, sha: 7258dd5baa4d2f22830b337dfb7ae09c9dbc0b9a }
-          - { name: loot, sha: 057f7e4e8450f5ac1ab7472a0c30f9adcb3c29f0 }
-          - { name: juke, sha: 64cc1b4ea2d274f91642750382c33a70f4ef66ef }
-    name: app-${{ matrix.name }}
-    runs-on: macos-15
-    timeout-minutes: 150
+          - { name: fall-before, sha: 10a4388fd876450b1effdc1ebdcfade1f5472adb, crates: '-p horizon-protocol', filter: 'transient' }
+          - { name: fall-after, sha: edb842627e962ff2e9fbfff8ff791fd4e9c9d849, crates: '-p horizon-protocol', filter: 'transient' }
+          - { name: loot-before, sha: c22b4c61b4e7fc97786be24d8f05fef02f62dc71, crates: '-p horizon-core -p horizon-world -p horizon-items -p horizon-client-lib', filter: 'a_type_without_a_namespace unavailable_universes_refuse queried_context_and_ability level_based_values full_adds_only identifier:: loot merchant enchant' }
+          - { name: loot-after, sha: 057f7e4e8450f5ac1ab7472a0c30f9adcb3c29f0, crates: '-p horizon-core -p horizon-world -p horizon-items -p horizon-client-lib', filter: 'a_type_without_a_namespace unavailable_universes_refuse queried_context_and_ability level_based_values full_adds_only identifier:: loot merchant enchant' }
+          - { name: juke-after, sha: 64cc1b4ea2d274f91642750382c33a70f4ef66ef, crates: '-p horizon-client-core -p horizon-world -p horizon-client-lib -p horizon-client', filter: 'jukebox playlist removal' }
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
         with: { ref: "${{ matrix.sha }}", persist-credentials: false }
-      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
-      - run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
+      - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev
       - run: |
-          mkdir out && cp target/fast/horizon-official out/horizon-client && cp target/fast/horizon-ctl out/
-          git rev-parse HEAD > out/COMMIT; (cd out && shasum -a 256 * | tee SHA256SUMS); tar -czf horizon-proof.tar.gz out
-      - uses: actions/upload-artifact@v4
-        with: { name: "horizon-proof-${{ matrix.name }}", path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0, overwrite: true }
+          set -o pipefail
+          cargo test --locked --no-fail-fast ${{ matrix.crates }} --lib -- ${{ matrix.filter }} 2>&1 | tee t.log | grep -E '^test |^error|panicked|test result|left:|right:'
