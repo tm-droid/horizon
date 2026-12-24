@@ -19,7 +19,7 @@ jobs:
     steps:
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: abe61d5cf44a6eec988fed621a271d04bbaab663, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+        with: { ref: 2738aeb5b9e7d31f3d82f19c6eb9371f38aa2791, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
       - if: matrix.side == 'before'
         run: git diff --name-only --diff-filter=M 9f858b26756878bd6084b579cd5d289c83c5a1ad HEAD -- crates | grep '\.rs$' | grep -vE 'tests?\.rs$|/tests/' | xargs -r git checkout 9f858b26756878bd6084b579cd5d289c83c5a1ad -- && git status --short
       - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
@@ -33,7 +33,7 @@ jobs:
     steps:
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: abe61d5cf44a6eec988fed621a271d04bbaab663, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+        with: { ref: 2738aeb5b9e7d31f3d82f19c6eb9371f38aa2791, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
       - run: git remote add upstream https://github.com/horizon-rust/horizon && git fetch -q --filter=blob:none upstream main
       - run: rustup toolchain install 1.101 --profile minimal --component rustfmt --component clippy && rustup default 1.101
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-        with: { ref: abe61d5cf44a6eec988fed621a271d04bbaab663, persist-credentials: false }
+        with: { ref: 2738aeb5b9e7d31f3d82f19c6eb9371f38aa2791, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
       - run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
       - run: |
