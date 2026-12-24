@@ -1,0 +1,32 @@
+name: mac builds
+on:
+  push:
+    branches: [ci-w2-mac]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: sign, sha: 1c6df321fcda8c6179a058b1ed741fe6cfbfdad5 }
+          - { name: slots, sha: b57bf865c4bcd68073108cde8377764ce2df9407 }
+    name: build-${{ matrix.name }}
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.sha }}", persist-credentials: false }
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
+      - name: Build
+        env: { CARGO_INCREMENTAL: '0' }
+        run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
+      - run: |
+          mkdir out && cp target/fast/horizon-official out/horizon-client && cp target/fast/horizon-ctl out/
+          git rev-parse HEAD > out/COMMIT; (cd out && shasum -a 256 * | tee SHA256SUMS); tar -czf horizon-proof.tar.gz out
+      - uses: actions/upload-artifact@v4
+        with: { name: "horizon-proof-${{ matrix.name }}", path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
