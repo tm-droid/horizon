@@ -187,7 +187,7 @@ impl Binding {
             return Ok(changed);
         }
         let mut changed = false;
-        let kind = full(value["type"].as_str().unwrap_or("")).into_owned();
+        let kind = value["type"].as_str().unwrap_or("").to_owned();
         match kind.as_str() {
             "minecraft:tag" => {
                 if let Some(set) = value.get_mut("items") {

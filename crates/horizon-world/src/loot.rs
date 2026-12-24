@@ -18,7 +18,6 @@ pub mod modifiers;
 pub use modifiers::{GlobalLootModifiers, load as load_global_loot_modifiers};
 #[path = "loot/tags.rs"]
 mod loot_tags;
-use horizon_core::identifier::full;
 use horizon_core::random::{InvalidBound, LegacyRandom, RandomSource};
 pub use loot_tags::LootTags;
 use serde_json::Value;
@@ -660,7 +659,7 @@ fn canonical_ingredient(v: &Value) -> Value {
 pub fn level_value(v: &Value, level: i32) -> f32 {
     match v {
         Value::Number(n) => n.as_f64().unwrap_or(0.) as f32,
-        Value::Object(_) => match &*full(v["type"].as_str().unwrap_or("")) {
+        Value::Object(_) => match v["type"].as_str().unwrap_or("") {
             "minecraft:linear" => {
                 level_value(&v["base"], level)
                     + level_value(&v["per_level_above_first"], level) * (level - 1) as f32
@@ -2753,7 +2752,7 @@ impl<R: RandomSource> Context<'_, R> {
     fn int(&mut self, v: &Value) -> i32 {
         match v {
             Value::Number(_) => int_value(v).unwrap_or(0) as i32,
-            Value::Object(_) => match &*full(v["type"].as_str().unwrap_or("")) {
+            Value::Object(_) => match v["type"].as_str().unwrap_or("") {
                 "minecraft:constant" => self.int(&v["value"]),
                 "minecraft:uniform" => {
                     let min = self.int(&v["min"]);
@@ -2773,7 +2772,7 @@ impl<R: RandomSource> Context<'_, R> {
     fn float(&mut self, v: &Value) -> f32 {
         match v {
             Value::Number(n) => n.as_f64().unwrap_or(0.) as f32,
-            Value::Object(_) => match &*full(v["type"].as_str().unwrap_or("")) {
+            Value::Object(_) => match v["type"].as_str().unwrap_or("") {
                 "minecraft:constant" => self.float(&v["value"]),
                 "minecraft:uniform" => {
                     let min = self.float(&v["min"]);
@@ -2813,7 +2812,7 @@ impl<R: RandomSource> Context<'_, R> {
                 }
                 None => false,
             },
-            Value::Object(_) => match &*full(c["type"].as_str().unwrap_or("")) {
+            Value::Object(_) => match c["type"].as_str().unwrap_or("") {
                 "minecraft:inverted" => !self.condition(&c["term"]),
                 "minecraft:all_of" => c["terms"]
                     .as_array()
@@ -2941,7 +2940,7 @@ impl<R: RandomSource> Context<'_, R> {
     }
     fn run(&mut self, f: &Value, mut stack: LootStack) -> LootStack {
         let data = self.data;
-        match &*full(f["type"].as_str().unwrap_or("")) {
+        match f["type"].as_str().unwrap_or("") {
             "minecraft:sequence" => {
                 for function in f["functions"].as_array().into_iter().flatten() {
                     if self.thrown {
@@ -4132,7 +4131,7 @@ impl<R: RandomSource> Context<'_, R> {
             let stack = this.modify(&entry["modifier"], stack);
             data.split(stack, out);
         };
-        match &*full(entry["type"].as_str().unwrap_or("")) {
+        match entry["type"].as_str().unwrap_or("") {
             "minecraft:item" => {
                 emit(
                     self,
@@ -4208,7 +4207,7 @@ impl<R: RandomSource> Context<'_, R> {
             return false;
         }
         let children = || entry["children"].as_array().into_iter().flatten();
-        match &*full(entry["type"].as_str().unwrap_or("")) {
+        match entry["type"].as_str().unwrap_or("") {
             "minecraft:alternatives" => children().any(|c| self.expand(c, out)),
             "minecraft:group" => {
                 for c in children() {
@@ -4270,7 +4269,7 @@ impl<R: RandomSource> Context<'_, R> {
                 sink(c, stack);
             }
         };
-        match &*full(entry["type"].as_str().unwrap_or("")) {
+        match entry["type"].as_str().unwrap_or("") {
             "minecraft:item" => {
                 let stack = LootStack::new(entry["name"].as_str().unwrap_or("minecraft:air"));
                 out(self, stack);
