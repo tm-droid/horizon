@@ -13,8 +13,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: slime, ref: fix/pack-translucent-entities, sha: 9aaed65b }
-          - { name: sign, ref: fix/older-26-3-serverbound, sha: 1c6df321 }
           - { name: slots, ref: fix/item-vehicle-slots, sha: b57bf865 }
     name: pr-ready-${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -26,8 +24,9 @@ jobs:
       - run: git rev-parse --short=8 HEAD | grep -qx "${{ matrix.sha }}"; git remote add upstream https://github.com/horizon-rust/horizon && git fetch --filter=blob:none upstream main
       - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable && rustc --version
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
+      - run: sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap /mnt/more.swap && sudo swapon /mnt/more.swap && free -h && df -h / /mnt
       - name: pr_ready
-        env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
+        env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0', CARGO_BUILD_JOBS: '2' }
         run: python3 tools/pr_ready.py --base upstream/main 2>&1 | tee "$RUNNER_TEMP/pr_ready.txt"
       - if: always()
         run: df -h / | tail -1
