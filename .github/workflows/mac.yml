@@ -1,7 +1,7 @@
-name: combined
+name: combined3
 on:
   push:
-    branches: [ci-combined-15]
+    branches: [ci-combined3]
 permissions:
   contents: read
 defaults:
@@ -9,30 +9,52 @@ defaults:
     shell: bash
 env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
 jobs:
-  app:
-    runs-on: macos-15
+  format:
+    runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: 56a52e092dc58d8d8b3c776813ad87788c202e99, persist-credentials: false }
-      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
-      - run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
-      - run: |
-          mkdir out && cp target/fast/horizon-official out/horizon-client && cp target/fast/horizon-ctl out/
-          git rev-parse HEAD > out/COMMIT; (cd out && shasum -a 256 * | tee SHA256SUMS); tar -czf horizon-proof.tar.gz out
-      - uses: actions/upload-artifact@v4
-        with: { name: horizon-proof-combined, path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
-  tests:
-    runs-on: macos-15
+        with: { ref: 180722f6f232ead48a30aec74c5a88b72106985f, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+      - run: rustup toolchain install 1.101 --profile minimal --component rustfmt && rustup default 1.101
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
+      - env: { CARGO_BUILD_JOBS: '2' }
+        run: |
+          git diff --name-only --diff-filter=AM 9f858b26756878bd6084b579cd5d289c83c5a1ad HEAD -- '*.rs' | xargs rustfmt --edition 2024 --config skip_children=true --check 2>&1 | tail -150 || true
+          git diff --name-only --diff-filter=AM 9f858b26756878bd6084b579cd5d289c83c5a1ad HEAD -- '*.rs' | xargs rustfmt --edition 2024 --check 2>&1 | grep '^Diff in' | sort -u | head -60
+  clippy:
+    runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
       - uses: actions/checkout@v4
-        with: { ref: 56a52e092dc58d8d8b3c776813ad87788c202e99, persist-credentials: false }
-      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
-      - run: |
-          cargo test --locked -p horizon-client --lib --no-run --message-format=json > "$RUNNER_TEMP/b.json"
-          E=$(python3 -c 'import json,sys; print([m["executable"] for m in map(json.loads,open(sys.argv[1])) if m.get("executable")][-1])' "$RUNNER_TEMP/b.json")
-          mkdir out && cp "$E" out/horizon-client-tests && strip -x out/horizon-client-tests || true
-          codesign -f -s - out/horizon-client-tests; git rev-parse HEAD > out/COMMIT; tar -czf tests.tar.gz out
-      - uses: actions/upload-artifact@v4
-        with: { name: horizon-tests-combined, path: tests.tar.gz, retention-days: 5, compression-level: 0 }
+        with: { ref: 180722f6f232ead48a30aec74c5a88b72106985f, persist-credentials: false, fetch-depth: 1, filter: 'blob:none' }
+      - run: rustup toolchain install 1.101 --profile minimal --component clippy && rustup default 1.101
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
+      - env: { CARGO_BUILD_JOBS: '2' }
+        run: |
+          cargo clippy --locked --all-targets -p horizon-client -p horizon-protocol -p horizon-items -p horizon-world 2>&1 | tee c.log | tail -5; grep -aE '^(warning|error)' -A8 c.log | head -150; ! grep -qaE '^error' c.log
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
+      - uses: actions/checkout@v4
+        with: { ref: 180722f6f232ead48a30aec74c5a88b72106985f, persist-credentials: false, fetch-depth: 1, filter: 'blob:none' }
+      - run: rustup toolchain install 1.101 --profile minimal  && rustup default 1.101
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
+      - env: { CARGO_BUILD_JOBS: '2' }
+        run: |
+          cargo test --locked -p horizon-client --lib --no-fail-fast 2>&1 | tee t.log | tail -60; grep -aE 'FAILED|test result|^error' -A6 t.log | head -120; ! grep -qaE 'FAILED|^error' t.log
+  others:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; sudo fallocate -l 16G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap
+      - uses: actions/checkout@v4
+        with: { ref: 180722f6f232ead48a30aec74c5a88b72106985f, persist-credentials: false, fetch-depth: 1, filter: 'blob:none' }
+      - run: rustup toolchain install 1.101 --profile minimal  && rustup default 1.101
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
+      - env: { CARGO_BUILD_JOBS: '2' }
+        run: |
+          cargo test --locked -p horizon-protocol -p horizon-items -p horizon-world --lib --no-fail-fast 2>&1 | tee t.log | tail -40; grep -aE 'FAILED|test result|^error' -A6 t.log | head -120; ! grep -qaE 'FAILED|^error' t.log
