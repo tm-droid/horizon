@@ -1,7 +1,7 @@
 name: chest boat
 on:
   push:
-    branches: [ci-w2]
+    branches: [ci-boat]
 permissions:
   contents: read
 defaults:
