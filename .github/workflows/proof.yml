@@ -8,7 +8,7 @@ env:
   FIX: 043681cc
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
@@ -24,13 +24,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: horizon-proof, path: horizon-proof.tar.gz, retention-days: 5, compression-level: 0 }
   tests:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with: { ref: fix/cem-leg-alias, persist-credentials: false }
       - run: git rev-parse --short=8 HEAD | grep -qx "$FIX"
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt && rustup default "$(cat tools/ci/rust-version)"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
       - run: cargo fmt --all --check
       - name: Tests with the fix
         run: cargo test --locked -p horizon-client --lib mobs::cem
