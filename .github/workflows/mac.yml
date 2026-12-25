@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-        with: { ref: dec89cc94a607911fdc48e3930afeabd6e899f28, persist-credentials: false }
+        with: { ref: 557b82353fd867eda18e5c6a74c9bdffc934f297, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
       - run: cargo build --profile fast --locked -p horizon-official --bin horizon-official -p horizon-ctl --bin horizon-ctl
       - run: |
@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-        with: { ref: dec89cc94a607911fdc48e3930afeabd6e899f28, persist-credentials: false }
+        with: { ref: 557b82353fd867eda18e5c6a74c9bdffc934f297, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
       - run: |
           cargo test --locked -p horizon-client --lib --no-run --message-format=json > "$RUNNER_TEMP/b.json"
