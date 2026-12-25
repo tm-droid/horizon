@@ -547,9 +547,9 @@ impl Game<'_> {
         // A hand on cooldown passes before that, so its stack is nothing to put in.
         let frame = self.item_frames.iter().find(|f| f.id as i32 == id);
         if let Some((fixed, empty)) = frame.map(|f| (f.fixed, f.item.is_none())) {
-            let mut puts = Hand::BOTH.into_iter().map(|hand| {
-                self.with_hand(hand, |g| g.held().is_some() && !g.held_on_cooldown())
-            });
+            let mut puts = Hand::BOTH
+                .into_iter()
+                .map(|hand| self.with_hand(hand, |g| g.held().is_some() && !g.held_on_cooldown()));
             if fixed || (empty && !puts.any(|puts| puts)) {
                 return None;
             }
@@ -733,9 +733,7 @@ impl Game<'_> {
 mod target_tests {
     use super::{Target, Verb};
     use crate::game::native_entity_refs::tests::with_client_game;
-    use horizon_client::{
-        entities::ItemFrame, items::ItemStack, mobs::Mob, motion::PlayerMotion,
-    };
+    use horizon_client::{entities::ItemFrame, items::ItemStack, mobs::Mob, motion::PlayerMotion};
     use horizon_core::random::{EntityRandom, LegacyRandom};
     use horizon_core::{geometry::Vec3, position::BlockPos};
 
