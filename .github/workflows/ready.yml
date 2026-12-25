@@ -25,7 +25,7 @@ jobs:
         with: { ref: ab14417d4115736d9a6fba2f6d33481ef785dede, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
       - run: |
-          cargo test --locked -p horizon-client-lib --lib --no-run --target aarch64-apple-darwin --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
+          cargo test --locked -p horizon-client --lib --no-run --target aarch64-apple-darwin --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
           E=$(python3 -c 'import json,sys; print([m["executable"] for m in map(json.loads,open(sys.argv[1])) if m.get("executable")][-1])' "$RUNNER_TEMP/b.json")
           mkdir out && cp "$E" out/lib-tests && strip -x out/lib-tests || true
           codesign -f -s - out/lib-tests; git rev-parse HEAD > out/COMMIT; tar -czf lib-tests.tar.gz out
