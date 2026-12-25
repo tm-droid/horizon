@@ -1,5 +1,6 @@
 name: combined
 on:
+  workflow_dispatch:
   push:
     branches: [ci-combined5]
 permissions:
