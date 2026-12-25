@@ -4,7 +4,7 @@
 //! anything is cloned (tools/test_clone_dimensions_parity.py measures the
 //! same on vanilla 26.3).
 use super::*;
-use horizon_client::chunk::{Chunk, ExtraLevel, LevelShape};
+use horizon_client::chunk::Chunk;
 use horizon_core::position::ChunkPos;
 use std::sync::Arc;
 
@@ -228,16 +228,19 @@ fn a_clone_to_another_dimension_lands_in_that_world_and_comes_back() {
 fn a_clone_reads_and_writes_a_data_packs_dimension() {
     let _levels = crate::game::world_loading::dimension_facts_test_lock();
     let previous_extra = Dim::snapshot_extras();
-    Dim::add_extra("h236:pocket");
     let mut game_resources = None;
     let mut game = game(&mut game_resources);
+    let root = std::env::temp_dir().join(format!("horizon-clone-{}", std::process::id()));
+    game.world_root = root.clone();
     let here = game.dim;
-    let pocket = Dim::extra("h236:pocket").expect("the dimension was added");
-    game.level_shapes.extra = Box::leak(Box::new([ExtraLevel {
-        id: "h236:pocket",
-        dimension_type: "minecraft:overworld",
-        shape: LevelShape::OVERWORLD,
-    }]));
+    let flat =
+        mod_api::RuntimeLevel::new("minecraft:overworld", mod_api::RuntimeGenerator::Flat, 1);
+    game.levels
+        .runtime
+        .queue_open("h236", "h236:pocket", flat)
+        .unwrap();
+    game.apply_runtime_levels();
+    let pocket = Dim::extra("h236:pocket").expect("the level opened");
     load_chunk_in(&mut game, pocket, here);
     let there = run(
         &mut game,
@@ -250,8 +253,11 @@ fn a_clone_reads_and_writes_a_data_packs_dimension() {
         "clone from h236:pocket 3 -50 0 3 -50 0 to minecraft:overworld 7 100 0",
     );
     let returned = block_in(&mut game, "minecraft:overworld", "7 100 0", "chest");
+    game.levels.runtime.queue_unload("h236:pocket").unwrap();
+    game.apply_runtime_levels();
     drop(game);
     Dim::restore_extras(previous_extra);
+    let _ = std::fs::remove_dir_all(root);
     let cloned = (true, Some("Successfully cloned 1 block(s)".to_owned()));
     assert_eq!(there, cloned, "into the data pack's dimension");
     assert_eq!(level_after, here, "the command's level is back");
