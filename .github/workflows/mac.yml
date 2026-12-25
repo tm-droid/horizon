@@ -1,7 +1,7 @@
 name: combined
 on:
   push:
-    branches: [ci-combined4]
+    branches: [ci-combined5]
 permissions:
   contents: read
 defaults:
