@@ -1,36 +1,22 @@
-name: pre-PR check
+name: formatting check
 on:
   push:
-    branches: [ci-ready4]
+    branches: [ci-fmt4]
 permissions:
   contents: read
-defaults:
-  run:
-    shell: bash
-env: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' }
 jobs:
-  pr-ready:
+  fmt:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup && df -h /
-      - uses: actions/checkout@v4
-        with: { ref: 98d92bf7a45864a817ad2f3cffbe03a17fe5650b, persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
-      - run: git remote add upstream https://github.com/horizon-rust/horizon && git fetch --filter=blob:none upstream main && git log -1 --format=%H upstream/main
-      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt --component clippy && rustup default "$(cat tools/ci/rust-version)" && rustc --version
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libfontconfig1-dev
-      - run: python3 tools/pr_ready.py --base 9f6ea247ae96d98fc1919e4cb318d5576b1bba4a 2>&1 | tee "$RUNNER_TEMP/pr_ready.txt"
-  lib-tests:
-    runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [9f6ea247ae96d98fc1919e4cb318d5576b1bba4a, 98d92bf7a45864a817ad2f3cffbe03a17fe5650b, 95519b048bc37fd7250889132bc8d5ec397687f4]
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 98d92bf7a45864a817ad2f3cffbe03a17fe5650b, persist-credentials: false }
-      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
+        with: { ref: '${{ matrix.ref }}', persist-credentials: false }
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt && rustup default "$(cat tools/ci/rust-version)"
       - run: |
-          cargo test --locked -p horizon-client-lib --lib --no-run --message-format=json > "$RUNNER_TEMP/b.json"
-          E=$(python3 -c 'import json,sys; print([m["executable"] for m in map(json.loads,open(sys.argv[1])) if m.get("executable")][-1])' "$RUNNER_TEMP/b.json")
-          mkdir out && cp "$E" out/lib-tests && strip -x out/lib-tests || true
-          codesign -f -s - out/lib-tests; git rev-parse HEAD > out/COMMIT; tar -czf lib-tests.tar.gz out
-      - uses: actions/upload-artifact@v4
-        with: { name: lib-tests, path: lib-tests.tar.gz, retention-days: 5, compression-level: 0 }
+          python3 tools/ci/format_scan.py > all.txt 2>&1 || true
+          tail -1 all.txt
+          echo "FILES"; grep -oE '^Diff in [^:]+' all.txt | sed "s#$PWD/##" | sort | uniq -c
