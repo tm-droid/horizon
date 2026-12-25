@@ -1,22 +1,33 @@
-name: formatting check
+name: review tests
 on:
   push:
-    branches: [ci-fmt4]
+    branches: [ci-review5]
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
   fmt:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        ref: [9f6ea247ae96d98fc1919e4cb318d5576b1bba4a, 98d92bf7a45864a817ad2f3cffbe03a17fe5650b, 95519b048bc37fd7250889132bc8d5ec397687f4]
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ matrix.ref }}', persist-credentials: false }
+        with: { ref: aa51cb112c92cbecdefda2ed286fa69e12340b4f, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt && rustup default "$(cat tools/ci/rust-version)"
       - run: |
-          python3 tools/ci/format_scan.py > all.txt 2>&1 || true
-          tail -1 all.txt
-          echo "FILES"; grep -oE '^Diff in [^:]+' all.txt | sed "s#$PWD/##" | sort | uniq -c
+          rustfmt --check --edition 2024 crates/horizon-client/src/game/blocks/stations/tooltip.rs crates/horizon-client/src/game/blocks/stations/tooltip_wrap_tests.rs crates/horizon-client/src/game/administration/clone_dimensions_tests.rs
+  lib-tests:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: aa51cb112c92cbecdefda2ed286fa69e12340b4f, persist-credentials: false }
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal && rustup default "$(cat tools/ci/rust-version)"
+      - run: |
+          cargo test --locked -p horizon-client --lib --no-run --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
+          E=$(python3 -c 'import json,sys; print([m["executable"] for m in map(json.loads,open(sys.argv[1])) if m.get("executable")][-1])' "$RUNNER_TEMP/b.json")
+          mkdir out && cp "$E" out/lib-tests && strip -x out/lib-tests || true
+          codesign -f -s - out/lib-tests; git rev-parse HEAD > out/COMMIT; tar -czf lib-tests.tar.gz out
+      - uses: actions/upload-artifact@v4
+        with: { name: lib-tests, path: lib-tests.tar.gz, retention-days: 5, compression-level: 0 }
