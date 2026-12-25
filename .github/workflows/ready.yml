@@ -16,7 +16,7 @@ jobs:
         with: { ref: 7f48158d8d011414622e38f1ba18203b3cbfd641, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt && rustup default "$(cat tools/ci/rust-version)"
       - run: |
-          rustfmt --check --edition 2024 crates/horizon-client/src/game/interface/pad/guide.rs crates/horizon-client/src/game/network/remote/cooldown_use_tests.rs crates/horizon-client/src/game/network/remote/border_use_tests.rs
+          rustfmt --check --edition 2024 crates/horizon-client/src/game/interface/pad/guide.rs crates/horizon-client/src/game/network/remote/cooldown_use_tests.rs crates/horizon-client/src/game/administration/clone_dimensions_tests.rs crates/horizon-client/src/game/administration/commands/clone.rs crates/horizon-core/src/ticks/mod.rs
   lib-tests:
     runs-on: macos-15-intel
     timeout-minutes: 90
