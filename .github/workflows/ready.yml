@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with: { ref: b7f34d5480df16397007f6fa2dfa942520fae381, persist-credentials: false }
+        with: { ref: 704147cd811e274856c1d5f98b146de843274946, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt && rustup default "$(cat tools/ci/rust-version)"
       - run: |
           rustfmt --check --edition 2024 crates/horizon-client/src/game/interface/pad/guide.rs crates/horizon-client/src/game/network/remote/cooldown_use_tests.rs crates/horizon-client/src/game/administration/clone_dimensions_tests.rs crates/horizon-client/src/game/administration/commands/clone.rs crates/horizon-core/src/ticks/mod.rs
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-        with: { ref: b7f34d5480df16397007f6fa2dfa942520fae381, persist-credentials: false }
+        with: { ref: 704147cd811e274856c1d5f98b146de843274946, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
       - run: |
           cargo test --locked -p horizon-client --lib --no-run --target aarch64-apple-darwin --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-        with: { ref: b7f34d5480df16397007f6fa2dfa942520fae381, persist-credentials: false }
+        with: { ref: 704147cd811e274856c1d5f98b146de843274946, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
       - run: |
           cargo build --locked --profile fast -p horizon-client-lib -p horizon-game --bin horizon-client --target aarch64-apple-darwin
