@@ -1,7 +1,7 @@
 name: review tests
 on:
   push:
-    branches: [ci-review5]
+    branches: [ci-wolf]
 permissions:
   contents: read
 defaults:
@@ -13,19 +13,19 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with: { ref: d3694fa3a42ae3c5a9829580289a62c980ae94bf, persist-credentials: false }
+        with: { ref: d6707e8a49e5787230f2061be28cebfbbc14045a, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt && rustup default "$(cat tools/ci/rust-version)"
       - run: |
-          rustfmt --check --edition 2024 crates/horizon-client/src/game/blocks/stations/tooltip.rs crates/horizon-client/src/game/blocks/stations/tooltip_wrap_tests.rs crates/horizon-client/src/game/administration/clone_dimensions_tests.rs crates/horizon-client/src/game/interface/pad/guide.rs crates/horizon-client/src/game/network/remote/cooldown_use_tests.rs
+          rustfmt --check --edition 2024 crates/horizon-client/src/mobs/tame.rs
   lib-tests:
     runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-        with: { ref: d3694fa3a42ae3c5a9829580289a62c980ae94bf, persist-credentials: false }
+        with: { ref: d6707e8a49e5787230f2061be28cebfbbc14045a, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
       - run: |
-          cargo test --locked -p horizon-client --lib --no-run --target aarch64-apple-darwin --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
+          cargo test --locked -p horizon-client-lib --lib --no-run --target aarch64-apple-darwin --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
           E=$(python3 -c 'import json,sys; print([m["executable"] for m in map(json.loads,open(sys.argv[1])) if m.get("executable")][-1])' "$RUNNER_TEMP/b.json")
           mkdir out && cp "$E" out/lib-tests && strip -x out/lib-tests || true
           codesign -f -s - out/lib-tests; git rev-parse HEAD > out/COMMIT; tar -czf lib-tests.tar.gz out
