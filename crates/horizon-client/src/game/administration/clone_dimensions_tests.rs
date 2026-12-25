@@ -4,7 +4,7 @@
 //! anything is cloned (tools/test_clone_dimensions_parity.py measures the
 //! same on vanilla 26.3).
 use super::*;
-use horizon_client::chunk::Chunk;
+use horizon_client::chunk::{Chunk, ExtraLevel, LevelShape};
 use horizon_core::position::ChunkPos;
 use std::sync::Arc;
 
@@ -221,7 +221,8 @@ fn a_clone_to_another_dimension_lands_in_that_world_and_comes_back() {
 
 /// `DimensionArgument.getDimension` asks the server for the level
 /// (`MinecraftServer.getLevel`), so a data pack's dimension is a source and a
-/// target like the built-in three.
+/// target like the built-in three. This one is as deep as the Overworld, so the chest lies below
+/// the Nether's floor.
 #[test]
 #[ignore = "daily"]
 fn a_clone_reads_and_writes_a_data_packs_dimension() {
@@ -232,18 +233,21 @@ fn a_clone_reads_and_writes_a_data_packs_dimension() {
     let mut game = game(&mut game_resources);
     let here = game.dim;
     let pocket = Dim::extra("h236:pocket").expect("the dimension was added");
-    let level = game.open_level(Dim::Nether).expect("open a second level");
-    game.levels.parked.insert(pocket, level);
+    game.level_shapes.extra = Box::leak(Box::new([ExtraLevel {
+        id: "h236:pocket",
+        dimension_type: "minecraft:overworld",
+        shape: LevelShape::OVERWORLD,
+    }]));
     load_chunk_in(&mut game, pocket, here);
     let there = run(
         &mut game,
-        "clone from minecraft:overworld 0 100 0 0 100 0 to h236:pocket 3 100 0",
+        "clone from minecraft:overworld 0 100 0 0 100 0 to h236:pocket 3 -50 0",
     );
     let level_after = game.dim;
-    let landed = block_in(&mut game, "h236:pocket", "3 100 0", "chest");
+    let landed = block_in(&mut game, "h236:pocket", "3 -50 0", "chest");
     let back = run(
         &mut game,
-        "clone from h236:pocket 3 100 0 3 100 0 to minecraft:overworld 7 100 0",
+        "clone from h236:pocket 3 -50 0 3 -50 0 to minecraft:overworld 7 100 0",
     );
     let returned = block_in(&mut game, "minecraft:overworld", "7 100 0", "chest");
     drop(game);
