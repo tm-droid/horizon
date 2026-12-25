@@ -18,6 +18,7 @@ pub mod modifiers;
 pub use modifiers::{GlobalLootModifiers, load as load_global_loot_modifiers};
 #[path = "loot/tags.rs"]
 mod loot_tags;
+use horizon_core::identifier::full;
 use horizon_core::random::{InvalidBound, LegacyRandom, RandomSource};
 pub use loot_tags::LootTags;
 use serde_json::Value;
@@ -659,7 +660,7 @@ fn canonical_ingredient(v: &Value) -> Value {
 pub fn level_value(v: &Value, level: i32) -> f32 {
     match v {
         Value::Number(n) => n.as_f64().unwrap_or(0.) as f32,
-        Value::Object(_) => match v["type"].as_str().unwrap_or("") {
+        Value::Object(_) => match &*full(v["type"].as_str().unwrap_or("")) {
             "minecraft:linear" => {
                 level_value(&v["base"], level)
                     + level_value(&v["per_level_above_first"], level) * (level - 1) as f32
@@ -2752,7 +2753,7 @@ impl<R: RandomSource> Context<'_, R> {
     fn int(&mut self, v: &Value) -> i32 {
         match v {
             Value::Number(_) => int_value(v).unwrap_or(0) as i32,
-            Value::Object(_) => match v["type"].as_str().unwrap_or("") {
+            Value::Object(_) => match &*full(v["type"].as_str().unwrap_or("")) {
                 "minecraft:constant" => self.int(&v["value"]),
                 "minecraft:uniform" => {
                     let min = self.int(&v["min"]);
@@ -2772,7 +2773,7 @@ impl<R: RandomSource> Context<'_, R> {
     fn float(&mut self, v: &Value) -> f32 {
         match v {
             Value::Number(n) => n.as_f64().unwrap_or(0.) as f32,
-            Value::Object(_) => match v["type"].as_str().unwrap_or("") {
+            Value::Object(_) => match &*full(v["type"].as_str().unwrap_or("")) {
                 "minecraft:constant" => self.float(&v["value"]),
                 "minecraft:uniform" => {
                     let min = self.float(&v["min"]);
@@ -2812,7 +2813,7 @@ impl<R: RandomSource> Context<'_, R> {
                 }
                 None => false,
             },
-            Value::Object(_) => match c["type"].as_str().unwrap_or("") {
+            Value::Object(_) => match &*full(c["type"].as_str().unwrap_or("")) {
                 "minecraft:inverted" => !self.condition(&c["term"]),
                 "minecraft:all_of" => c["terms"]
                     .as_array()
@@ -2940,7 +2941,7 @@ impl<R: RandomSource> Context<'_, R> {
     }
     fn run(&mut self, f: &Value, mut stack: LootStack) -> LootStack {
         let data = self.data;
-        match f["type"].as_str().unwrap_or("") {
+        match &*full(f["type"].as_str().unwrap_or("")) {
             "minecraft:sequence" => {
                 for function in f["functions"].as_array().into_iter().flatten() {
                     if self.thrown {
@@ -2958,15 +2959,9 @@ impl<R: RandomSource> Context<'_, R> {
                 stack.count = base + self.int(&f["count"]);
             }
             "minecraft:limit_count" => {
-                let limit = &f["limit"];
-                let mut count = stack.get_count();
-                if let Some(min) = int_value(&limit["min"]) {
-                    count = count.max(min as i32);
-                }
-                if let Some(max) = int_value(&limit["max"]) {
-                    count = count.min(max as i32);
-                }
-                stack.count = count;
+                stack.count = limit_count(&f["limit"], stack.get_count(), |v| {
+                    basic_provider(v).then(|| self.int(v))
+                });
             }
             "minecraft:set_damage" => {
                 let max = data.facts(&stack.item).max_damage;
@@ -4131,7 +4126,7 @@ impl<R: RandomSource> Context<'_, R> {
             let stack = this.modify(&entry["modifier"], stack);
             data.split(stack, out);
         };
-        match entry["type"].as_str().unwrap_or("") {
+        match &*full(entry["type"].as_str().unwrap_or("")) {
             "minecraft:item" => {
                 emit(
                     self,
@@ -4207,7 +4202,7 @@ impl<R: RandomSource> Context<'_, R> {
             return false;
         }
         let children = || entry["children"].as_array().into_iter().flatten();
-        match entry["type"].as_str().unwrap_or("") {
+        match &*full(entry["type"].as_str().unwrap_or("")) {
             "minecraft:alternatives" => children().any(|c| self.expand(c, out)),
             "minecraft:group" => {
                 for c in children() {
@@ -4269,7 +4264,7 @@ impl<R: RandomSource> Context<'_, R> {
                 sink(c, stack);
             }
         };
-        match entry["type"].as_str().unwrap_or("") {
+        match &*full(entry["type"].as_str().unwrap_or("")) {
             "minecraft:item" => {
                 let stack = LootStack::new(entry["name"].as_str().unwrap_or("minecraft:air"));
                 out(self, stack);
@@ -4299,6 +4294,43 @@ impl<R: RandomSource> Context<'_, R> {
 struct Choice<'v> {
     entry: &'v Value,
     item: Option<String>,
+}
+/// Whether `v` is a number provider made of `types` alone, itself and every one inside it. `named`
+/// answers for the id of a provider; a provider's `condition` is not looked into.
+pub fn knows_provider(v: &Value, types: &[&str], named: &dyn Fn(&str) -> bool) -> bool {
+    let fields = |o: &serde_json::Map<String, Value>| {
+        o.iter().all(|(key, v)| match v {
+            Value::String(kind) if key == "type" => types.contains(&&*full(kind)),
+            _ => key == "condition" || knows_provider(v, types, named),
+        })
+    };
+    match v {
+        Value::Number(_) => true,
+        Value::String(id) => named(id),
+        Value::Array(list) => list.iter().all(|v| match v {
+            // A dispatcher's case or a weighted entry holds providers without being one.
+            Value::Object(o) if !o.contains_key("type") => fields(o),
+            _ => knows_provider(v, types, named),
+        }),
+        Value::Object(o) => o.contains_key("type") && fields(o),
+        _ => false,
+    }
+}
+/// [`knows_provider`] for the providers the loot engines evaluate to an int.
+pub fn basic_provider(v: &Value) -> bool {
+    let types = [
+        "minecraft:constant",
+        "minecraft:uniform",
+        "minecraft:binomial",
+    ];
+    knows_provider(v, &types, &|_| false)
+}
+/// `IntLimit.clamp`: `min` is evaluated before `max`, and a `max` under `min` counts as `min`. A
+/// bound without a value from `int`, absent or not one the caller can evaluate, doesn't limit.
+pub fn limit_count(limit: &Value, count: i32, mut int: impl FnMut(&Value) -> Option<i32>) -> i32 {
+    let [min, max] = ["min", "max"].map(|key| int(&limit[key]));
+    let min = min.unwrap_or(i32::MIN);
+    count.clamp(min, max.unwrap_or(i32::MAX).max(min))
 }
 /// `SetEnchantmentsFunction.run`: set each enchantment in `map` to its level
 /// clamped to 0..=255 (`add` adds it to the level already there first) and
@@ -6642,6 +6674,130 @@ mod native_kinds_tests {
             assert_eq!(with, without, "{name}");
             assert_eq!(placed.next_long(), plain.next_long(), "{name}");
         }
+    }
+
+    /// The types of entries, functions, conditions and number providers are read by
+    /// `Registry.byNameCodec`, so one written without a namespace is `minecraft`'s.
+    #[test]
+    fn a_type_without_a_namespace_is_minecrafts() {
+        let stone = r#"{"type":"minecraft:item","name":"minecraft:stone"}"#;
+        for (name, long, count) in [
+            (
+                "short_entries",
+                format!(
+                    r#"{{"pools":[{{"rolls":1,"entries":[{{"type":"minecraft:alternatives","children":[
+                        {{"type":"minecraft:sequence","children":[{{"type":"minecraft:group","children":[
+                            {{"type":"minecraft:loot_table","value":{{"pools":[{{"rolls":1,"entries":[{stone}]}}]}}}}]}}]}}]}}]}}]}}"#
+                ),
+                Some(1),
+            ),
+            (
+                "short_functions",
+                format!(
+                    r#"{{"pools":[{{"rolls":{{"type":"minecraft:constant","value":1}},"entries":[{stone}],
+                        "modifier":{{"type":"minecraft:sequence","functions":[{{"type":"minecraft:set_count",
+                            "count":{{"type":"minecraft:binomial","n":7,
+                                "p":{{"type":"minecraft:constant","value":1.0}}}}}}]}}}}]}}"#
+                ),
+                Some(7),
+            ),
+            (
+                "short_conditions",
+                format!(
+                    r#"{{"pools":[{{"rolls":1,"entries":[{stone}],"condition":{{"type":"minecraft:inverted",
+                        "term":{{"type":"minecraft:any_of","terms":[]}}}}}}]}}"#
+                ),
+                Some(1),
+            ),
+            (
+                "short_contents",
+                format!(
+                    r#"{{"pools":[{{"rolls":1,"entries":[{{"type":"minecraft:item","name":"minecraft:chest",
+                        "modifier":{{"type":"minecraft:set_contents","component":"minecraft:container",
+                            "entries":[{stone}]}}}}]}}]}}"#
+                ),
+                Some(1),
+            ),
+            (
+                "short_draws",
+                format!(
+                    r#"{{"pools":[{{"rolls":{{"type":"minecraft:uniform","min":1,"max":4}},"entries":[{stone}],
+                        "condition":{{"type":"minecraft:random_chance",
+                            "chance":{{"type":"minecraft:uniform","min":1.0,"max":2.0}}}},
+                        "modifier":{{"type":"minecraft:set_count",
+                            "count":{{"type":"minecraft:uniform","min":1,"max":64}}}}}}]}}"#
+                ),
+                None,
+            ),
+        ] {
+            let short = long.replace(r#""type":"minecraft:"#, r#""type":""#);
+            let mut randoms = [LegacyRandom::new(7), LegacyRandom::new(7)];
+            let [long, short] = [(0, long), (1, short)].map(|(i, json)| {
+                let data = table(name, &json);
+                data.roll("minecraft:test", &mut randoms[i], 0.0, None, None)
+            });
+            assert!(!long.is_empty(), "{name}");
+            assert_eq!(short, long, "{name}");
+            if let Some(count) = count {
+                assert_eq!(short.iter().map(|s| s.count).sum::<i32>(), count, "{name}");
+            }
+            let [mut long, mut short] = randoms;
+            assert_eq!(short.next_long(), long.next_long(), "{name}");
+        }
+        let linear =
+            serde_json::json!({"type": "linear", "base": 2.0, "per_level_above_first": 3.0});
+        assert_eq!(level_value(&linear, 3), 8.0);
+    }
+
+    /// `IntLimit.CODEC`'s bounds are `ContextIntProvider`s, `min` drawn before `max`.
+    #[test]
+    fn limit_count_takes_number_providers() {
+        let roll = |limit: &str, random: &mut LegacyRandom| {
+            let data = table(
+                "limit_count",
+                &format!(
+                    r#"{{"pools":[{{"rolls":1,"entries":[{{"type":"minecraft:item","name":"minecraft:stone"}}],
+                        "modifier":[{{"type":"minecraft:set_count","count":10}},
+                            {{"type":"minecraft:limit_count","limit":{limit}}}]}}]}}"#
+                ),
+            );
+            let items = data.roll("minecraft:test", random, 0.0, None, None);
+            items.iter().map(|s| s.count).sum::<i32>()
+        };
+        for (limit, count) in [
+            ("{}", 10),
+            (r#"{"max":3}"#, 3),
+            (r#"{"min":20}"#, 20),
+            (r#"{"min":4,"max":16}"#, 10),
+            (r#"{"max":{"type":"minecraft:constant","value":3}}"#, 3),
+            (r#"{"min":{"type":"minecraft:constant","value":20}}"#, 20),
+            (r#"{"max":{"type":"minecraft:binomial","n":7,"p":1.0}}"#, 7),
+            (r#"{"min":20,"max":5}"#, 20),
+            (r#"{"max":{"type":"minecraft:constant","value":0}}"#, 0),
+            // A provider this engine can't evaluate doesn't limit.
+            (r#"{"max":{"type":"minecraft:add","inputs":[1,2]}}"#, 10),
+            (
+                r#"{"max":{"type":"minecraft:uniform","min":1,
+                    "max":{"type":"minecraft:add","inputs":[1,2]}}}"#,
+                10,
+            ),
+            (
+                r#"{"min":20,"max":{"type":"minecraft:binomial","n":7,
+                    "p":{"type":"minecraft:mul","inputs":[0.5,2.0]}}}"#,
+                20,
+            ),
+        ] {
+            assert_eq!(roll(limit, &mut LegacyRandom::new(7)), count, "{limit}");
+        }
+        let mut expected = LegacyRandom::new(7);
+        roll("{}", &mut expected);
+        let min = 11 + expected.next_int_bound(10).unwrap();
+        expected.next_int_bound(20).unwrap();
+        let mut random = LegacyRandom::new(7);
+        let limit = r#"{"min":{"type":"minecraft:uniform","min":11,"max":20},
+            "max":{"type":"minecraft:uniform","min":21,"max":40}}"#;
+        assert_eq!(roll(limit, &mut random), min);
+        assert_eq!(random.next_long(), expected.next_long());
     }
 
     #[test]

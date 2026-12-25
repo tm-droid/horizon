@@ -16,6 +16,40 @@ pub(in crate::game) struct ComputeContext {
     pub target: Option<Target>,
 }
 
+/// The provider types `provider_int` and `provider_float` evaluate. The rest (a score, a storage
+/// value, an environment attribute, an enchantment level) give 0 there.
+const PROVIDER_TYPES: &[&str] = &[
+    "minecraft:abs",
+    "minecraft:add",
+    "minecraft:avg",
+    "minecraft:binomial",
+    "minecraft:ceil",
+    "minecraft:conditional",
+    "minecraft:constant",
+    "minecraft:cos",
+    "minecraft:div",
+    "minecraft:floor",
+    "minecraft:floor_div",
+    "minecraft:floor_mod",
+    "minecraft:from_float",
+    "minecraft:from_int",
+    "minecraft:length",
+    "minecraft:max",
+    "minecraft:min",
+    "minecraft:mod",
+    "minecraft:mul",
+    "minecraft:negate",
+    "minecraft:number_dispatcher",
+    "minecraft:pow",
+    "minecraft:round",
+    "minecraft:sin",
+    "minecraft:sqrt",
+    "minecraft:sub",
+    "minecraft:truncate",
+    "minecraft:uniform",
+    "minecraft:weighted_list",
+];
+
 /// An ArithmeticException's message.
 type Arith = String;
 
@@ -141,6 +175,23 @@ impl Game<'_> {
     }
 
     // ---- evaluation ---------------------------------------------------------------
+
+    /// Whether `provider_int` and `provider_float` evaluate `v` and every provider it reaches.
+    pub(in crate::game) fn knows_provider(&self, v: &Value) -> bool {
+        horizon_world::loot::knows_provider(v, PROVIDER_TYPES, &|id| {
+            [
+                "minecraft:context_int_provider",
+                "minecraft:context_float_provider",
+            ]
+            .iter()
+            .any(|registry| {
+                self.provider_file(registry, id).is_some_and(|def| {
+                    horizon_world::loot::nesting::follow(registry, id)
+                        .is_some_and(|_active| self.knows_provider(&def))
+                })
+            })
+        })
+    }
 
     /// `ContextIntProvider.getIntUnsafe`.
     pub(in crate::game) fn provider_int(
