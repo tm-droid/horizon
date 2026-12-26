@@ -1,0 +1,26 @@
+name: items test
+on:
+  push:
+    branches: [ci-inputs]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  items:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: efd1c07a2475e4d177bba3084b764879ac9e41bd, fetch-depth: 3, persist-credentials: false }
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal -c rustfmt && rustup default "$(cat tools/ci/rust-version)"
+      - run: cargo test --locked -p horizon-items --lib
+      - name: without the fix the new test fails
+        run: |
+          python3 - <<'P'
+          p='crates/horizon-items/src/items.rs'; s=open(p).read()
+          i=s.index('            Value::Array(values) => {'); j=s.index('            _ => return Some(value.clone()),', i)
+          open(p,'w').write(s[:i]+s[j:])
+          P
+          if cargo test --locked -p horizon-items --lib an_integer_provider_picks_conditional_inputs; then echo "passes without the fix"; exit 1; fi
