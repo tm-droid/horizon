@@ -1855,7 +1855,7 @@ impl Game<'_> {
             snbt: snbt.as_ref(),
         };
         let source = self.command_source.unwrap_or_else(|| self.player_source());
-        let view = source.entity.map(|t| self.entity_view_asked(t, &json));
+        let view = source.entity.map(|t| self.command_entity_view(t, &json));
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos() as i64);
@@ -2034,7 +2034,7 @@ impl Game<'_> {
                     snbt: snbt.as_ref(),
                 };
                 let source = self.command_source.unwrap_or_else(|| self.player_source());
-                let view = source.entity.map(|t| self.entity_view_asked(t, &json));
+                let view = source.entity.map(|t| self.command_entity_view(t, &json));
                 let mut rng = horizon_core::random::LegacyRandom::new(0);
                 found = found
                     .into_iter()
