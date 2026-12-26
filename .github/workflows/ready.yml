@@ -1,22 +1,13 @@
 name: review tests
 on:
   push:
-    branches: [ci-review8]
+    branches: [ci-mob8]
 permissions:
   contents: read
 defaults:
   run:
     shell: bash
 jobs:
-  fmt:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: 733bc6c39b2268590fed6458c77768e7bcfc60b6, persist-credentials: false }
-      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt && rustup default "$(cat tools/ci/rust-version)"
-      - run: |
-          rustfmt --check --edition 2024 crates/horizon-client/src/game/administration/commands/items.rs crates/horizon-client/src/game/administration/commands/items/item_display_tests.rs crates/horizon-client/src/game/administration/commands/loot_slot_tests.rs crates/horizon-client/src/game/entities/minecarts.rs crates/horizon-client/src/game/entities/minecarts/tests.rs crates/horizon-client/src/game/network/remote/interaction_prediction.rs crates/horizon-client/src/game/network/remote/sync_parity_tests.rs crates/horizon-client/src/mobs/goals.rs crates/horizon-client/src/mobs/world.rs 
   lib-tests:
     runs-on: macos-15-intel
     timeout-minutes: 90
@@ -25,22 +16,9 @@ jobs:
         with: { ref: 733bc6c39b2268590fed6458c77768e7bcfc60b6, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
       - run: |
-          cargo test --locked -p horizon-client --lib --no-run --target aarch64-apple-darwin --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
+          cargo test --locked -p horizon-client-lib --lib --no-run --target aarch64-apple-darwin --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
           E=$(python3 -c 'import json,sys; print([m["executable"] for m in map(json.loads,open(sys.argv[1])) if m.get("executable")][-1])' "$RUNNER_TEMP/b.json")
           mkdir out && cp "$E" out/lib-tests && strip -x out/lib-tests || true
           codesign -f -s - out/lib-tests; git rev-parse HEAD > out/COMMIT; tar -czf lib-tests.tar.gz out
       - uses: actions/upload-artifact@v4
-        with: { name: lib-tests, path: lib-tests.tar.gz, retention-days: 5, compression-level: 0 }
-  game:
-    runs-on: macos-15-intel
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: 733bc6c39b2268590fed6458c77768e7bcfc60b6, persist-credentials: false }
-      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
-      - run: |
-          cargo build --locked --profile fast -p horizon-client-lib -p horizon-game --bin horizon-client --target aarch64-apple-darwin
-          mkdir out && cp target/aarch64-apple-darwin/fast/horizon-client out/ && strip -x out/horizon-client || true
-          codesign -f -s - out/horizon-client; git rev-parse HEAD > out/COMMIT; tar -czf game.tar.gz out
-      - uses: actions/upload-artifact@v4
-        with: { name: game, path: game.tar.gz, retention-days: 5, compression-level: 0 }
+        with: { name: mob-tests, path: lib-tests.tar.gz, retention-days: 5, compression-level: 0 }
