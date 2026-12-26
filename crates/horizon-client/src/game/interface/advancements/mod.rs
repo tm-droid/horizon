@@ -34,6 +34,9 @@ use std::{
 mod criterion_view_tests;
 mod location_memo;
 #[cfg(test)]
+mod object_view_tests;
+mod object_views;
+#[cfg(test)]
 mod progress_tests;
 
 /// Capture the owning progress without changing its dates or requirement semantics.
@@ -905,12 +908,23 @@ impl Game<'_> {
             log::warn!("{e}");
         }
     }
-    /// The player as predicates see it.
-    /// The predicate view of a command target.
+    /// The predicate view of a command target, with what it rides (`Entity.getVehicle`).
     pub(super) fn entity_view_of(&self, t: super::commands::Target) -> EntityView {
+        let mut view = self.unmounted_view_of(t);
+        if let Some(vehicle) = self.passenger_vehicle_target(t) {
+            let vehicle = self.entity_view_of(vehicle);
+            if !vehicle.kind.is_empty() {
+                view.vehicle = Some(Box::new(vehicle));
+            }
+        }
+        view
+    }
+    /// [`Self::entity_view_of`] without the vehicle, which a passenger's view leaves out: its
+    /// vehicle is the entity whose passengers are being read.
+    fn unmounted_view_of(&self, t: super::commands::Target) -> EntityView {
         use super::commands::Target;
         let mut view = match t {
-            Target::Player => self.player_entity(),
+            Target::Player => self.player_snapshot(true, true, false),
             Target::Mob(id) => self
                 .mobs
                 .iter()
@@ -989,12 +1003,11 @@ impl Game<'_> {
                     ..EntityView::default()
                 }
             }
-            other => EntityView {
-                kind: self.target_type(other),
-                position: self.target_position(other).unwrap_or_default(),
-                ..EntityView::default()
-            },
+            other => self.object_entity(other),
         };
+        if let Some(id) = super::native_entities::target_id(t) {
+            view.passengers = self.passenger_views(id);
+        }
         view.entity_tags = Some(self.tags_of(t).into_iter().collect());
         view.custom_data = self.custom_data_of(t);
         view
@@ -1039,10 +1052,6 @@ impl Game<'_> {
             adv::literal_random_chance(leaf, &mut || self.world.random.next_float())
                 .unwrap_or_else(|| adv::conditions(leaf, ctx, &View(self)))
         })
-    }
-    /// The player as a command's predicates see it: with what it looks at.
-    pub(super) fn player_entity(&self) -> EntityView {
-        self.player_entity_looking(true, true)
     }
     /// [`Self::entity_view_of`] for testing `predicate` (a predicate, a list
     /// of conditions or an item modifier): the player with the level,
@@ -1195,6 +1204,11 @@ impl Game<'_> {
     /// The player as predicates see it, with what it looks at when `looking`
     /// and its numbered slots when a criterion may ask.
     pub(super) fn player_entity_looking(&self, looking: bool, slots_asked: bool) -> EntityView {
+        self.player_snapshot(looking, slots_asked, true)
+    }
+    /// [`Self::player_entity_looking`], with its vehicle only when `mounted`.
+    fn player_snapshot(&self, looking: bool, slots_asked: bool, mounted: bool) -> EntityView {
+        use super::commands::Target;
         let Some(p) = self.player.as_ref() else {
             return EntityView::default();
         };
@@ -1205,6 +1219,9 @@ impl Game<'_> {
             &self.items().component_defaults,
         );
         let vehicle = self.riding.and_then(|id| {
+            if !mounted {
+                return None;
+            }
             self.mobs
                 .iter()
                 .find(|m| m.id == id)
@@ -1213,11 +1230,11 @@ impl Game<'_> {
                     self.boats
                         .iter()
                         .find(|b| b.id == id)
-                        .map(|b| Box::new(self.boat_entity(b)))
+                        .map(|b| Box::new(self.object_entity(Target::Boat(b.id))))
                 })
                 .or_else(|| {
                     let cart = self.carts.iter().find(|c| c.id == id)?;
-                    Some(Box::new(self.cart_entity(cart)))
+                    Some(Box::new(self.object_entity(Target::Cart(cart.id))))
                 })
         });
         let slots = slots_asked.then(|| {
@@ -1296,23 +1313,11 @@ impl Game<'_> {
             sprint: self.keys.held(Action::Sprint),
         }
     }
-    /// The player as a passenger of the vehicle `id` (`Entity.getPassengers`).
-    fn rider_entity(&self, id: u32) -> Option<EntityView> {
-        let p = self.player.as_ref().filter(|_| self.riding == Some(id))?;
-        Some(EntityView {
-            kind: "minecraft:player".into(),
-            position: [p.position.x, p.position.y, p.position.z],
-            input: self.player_input(),
-            supporting_block: p.ground.supporting_block.map(|b| [b.x, b.y, b.z]),
-            gamemode: Some(self.mode.name().to_owned()),
-            entity_tags: Some(
-                self.tags_of(super::commands::Target::Player)
-                    .into_iter()
-                    .collect(),
-            ),
-            custom_data: self.custom_data_of(super::commands::Target::Player),
-            ..Default::default()
-        })
+    /// The player as a passenger of the vehicle `id` (`Entity.getPassengers`), without what it
+    /// looks at.
+    fn rider_entity(&self, id: u32, slots_asked: bool) -> Option<EntityView> {
+        self.player.as_ref().filter(|_| self.riding == Some(id))?;
+        Some(self.player_snapshot(false, slots_asked, false))
     }
     /// The known movement of the player that sits first on `vehicle`
     /// (`getControllingPassenger() instanceof Player`): the acting player's,
@@ -1350,7 +1355,7 @@ impl Game<'_> {
                 .iter()
                 .filter(|m| m.extra.mount == Some(b.id))
                 .map(|m| self.mob_entity(m))
-                .chain(self.rider_entity(b.id))
+                .chain(self.rider_entity(b.id, false))
                 .collect(),
             entity_tags: Some(
                 self.tags_of(super::commands::Target::Boat(b.id))
@@ -1362,12 +1367,19 @@ impl Game<'_> {
         }
     }
     /// A minecart as the predicates see it, with its passenger. A cart has no
-    /// controlling passenger, so its known movement is its own velocity.
+    /// controlling passenger, so its known movement is its own velocity, which
+    /// `OldMinecartBehavior.getKnownMovement` cuts to 0.4 along x and z.
     fn cart_entity(&self, c: &super::minecarts::Minecart) -> EntityView {
         let target = super::commands::Target::Cart(c.id);
+        let limit = if self.minecart_improvements() {
+            f64::INFINITY
+        } else {
+            0.4
+        };
+        let [x, z] = [c.velocity.x, c.velocity.z].map(|v| v.clamp(-limit, limit));
         EntityView {
             movement: Some(adv::MovementView {
-                per_tick: [c.velocity.x, c.velocity.y, c.velocity.z],
+                per_tick: [x, c.velocity.y, z],
                 fall_distance: c.fall_distance,
             }),
             kind: self.target_type(target),
@@ -1382,7 +1394,7 @@ impl Game<'_> {
                 .iter()
                 .filter(|m| m.extra.mount == Some(c.id))
                 .map(|m| self.mob_entity(m))
-                .chain(self.rider_entity(c.id))
+                .chain(self.rider_entity(c.id, false))
                 .collect(),
             entity_tags: Some(self.tags_of(target).into_iter().collect()),
             custom_data: self.custom_data_of(target),
@@ -1519,7 +1531,7 @@ impl Game<'_> {
             .iter()
             .filter(|r| r.extra.mount == Some(m.id))
             .map(|r| self.mob_entity(r))
-            .chain(self.rider_entity(m.id))
+            .chain(self.rider_entity(m.id, false))
             .collect();
         let nbt = self.adv.tree.tests_nbt().then(|| {
             let uuid = self.persist.uuids.get(&m.id).copied().unwrap_or_default();
@@ -2854,7 +2866,7 @@ impl Game<'_> {
         }
         Some(match t {
             Target::Mob(id) => self.mob_entity(self.mobs.iter().find(|m| m.id == id)?),
-            Target::Boat(id) => self.boat_entity(self.boats.iter().find(|b| b.id == id)?),
+            Target::Boat(_) => self.object_entity(t),
             other => self.entity_view_of(other),
         })
     }
