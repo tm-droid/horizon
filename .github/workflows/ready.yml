@@ -1,7 +1,7 @@
 name: review tests
 on:
   push:
-    branches: [ci-cart9]
+    branches: [ci-before-cart]
 permissions:
   contents: read
 defaults:
@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-        with: { ref: cb9dec60c64dcdab3246ef69d85dcfdf490c25cf, persist-credentials: false }
+        with: { ref: fcad60ee52dd522e2d27853714d989c4b46387a0, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
       - run: |
           cargo test --locked -p horizon-client --lib --no-run --target aarch64-apple-darwin --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
@@ -21,4 +21,4 @@ jobs:
           mkdir out && cp "$E" out/lib-tests && strip -x out/lib-tests || true
           codesign -f -s - out/lib-tests; git rev-parse HEAD > out/COMMIT; tar -czf lib-tests.tar.gz out
       - uses: actions/upload-artifact@v4
-        with: { name: cart-tests, path: lib-tests.tar.gz, retention-days: 5, compression-level: 0 }
+        with: { name: cart-before, path: lib-tests.tar.gz, retention-days: 5, compression-level: 0 }
