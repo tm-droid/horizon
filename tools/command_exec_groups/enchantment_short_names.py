@@ -33,6 +33,10 @@ ENCHANTMENTS = {
         {'effect': {}, 'requirements': _damage_source('#is_fire')}]}),
     'strong': _enchantment('#enchantable/armor', 'armor', {'attributes': [
         {'id': 'strong', 'attribute': 'max_health', 'amount': 6, 'operation': 'add_value'}]}),
+    'keep': _enchantment('wooden_sword', 'mainhand', {'prevent_equipment_drop': {}}),
+    'greedy': _enchantment('wooden_sword', 'mainhand', {'equipment_drops': [
+        {'effect': {'type': 'add', 'value': 5}, 'enchanted': 'attacker',
+         'requirements': {'type': 'random_chance', 'chance': 1}}]}),
     'volley': _enchantment('crossbow', 'hand', {
         'crossbow_charge_time': {'type': 'set', 'value': 0.125},
         'projectile_count': [{'effect': {'type': 'set', 'value': 4}}]}),
@@ -49,7 +53,7 @@ def install(world):
 def cases(cmd, setup):
     """`Identifier.parse` reads the names of effect components, effects, requirements, number providers, attributes,
     entity types and tags, so each may leave the namespace out."""
-    ops = []
+    ops = setup('/scoreboard objectives add probe dummy')
     for name, damage, health in (
             ('fireproof', 'in_fire', 2000), ('fireproof', 'generic', 1000), ('strong', 'generic', 1000)):
         target = '@e[type=minecraft:zombie,tag=probe,limit=1]'
@@ -61,8 +65,23 @@ def cases(cmd, setup):
                 cmd(f'/damage {target} 10 minecraft:{damage}'),
                 cmd(f'/data get entity {target} Health 100', expect_result=health),
                 *setup(f'/tp {target} 6 -400 6', f'/kill {target}')]
+    ops += setup('/gamerule mob_drops true')
+    # What a killed mob drops: `keep` on its sword stops a certain drop, `greedy` on the player's makes an
+    # unlikely one certain.
+    for enchantments, held, chance, dropped in (
+            ('', 'stick', 2, 1), ('"short_names:keep":1', 'stick', 2, 0), ('', 'stick', 0.0001, 0),
+            ('', 'wooden_sword[enchantments={"short_names:greedy":1}]', 0.0001, 1)):
+        ops += [*setup(f'/item replace entity @s weapon.mainhand with {held}'),
+                cmd('/summon minecraft:zombie 6.5 205 6.5 {Tags:["probe"],NoAI:1b,NoGravity:1b,equipment:{mainhand:'
+                    f'{{id:"minecraft:wooden_sword",components:{{enchantments:{{{enchantments}}}}}}}}},'
+                    f'drop_chances:{{mainhand:{chance}f}}}}', expect_result=1),
+                cmd('/damage @e[type=minecraft:zombie,tag=probe,limit=1] 100 minecraft:player_attack by @s'),
+                cmd('/execute store result score drops probe if entity '
+                    '@e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword"}}]'),
+                cmd('/scoreboard players get drops probe', expect_result=dropped),
+                *setup('/kill @e[type=minecraft:zombie,tag=probe]', '/kill @e[type=minecraft:item]')]
     # A mob's armor only counts the vanilla protection enchantments in Horizon, so the player wears these.
-    ops += setup('/gamemode survival @s', '/gamerule natural_health_regeneration false')
+    ops += setup('/gamerule mob_drops false', '/gamemode survival @s', '/gamerule natural_health_regeneration false')
     for name, damage, health in (
             ('guard', 'fall', 1400), ('guard', 'generic', 1000), ('chain', 'generic', 1480),
             ('player_guard', 'generic', 1400), ('husk_guard', 'generic', 1000)):
@@ -80,4 +99,5 @@ def cases(cmd, setup):
     ops += [{'op': 'use_item'}, {'op': 'player_loop', 'label': 'a short volley', 'n': 3},
             cmd('/data get entity @s SelectedItem.components."minecraft:charged_projectiles"', expect_result=4),
             {'op': 'release_item'}]
-    return ops + setup('/clear @s', '/gamemode creative @s', '/gamerule natural_health_regeneration true')
+    return ops + setup('/scoreboard objectives remove probe', '/clear @s', '/gamemode creative @s',
+                       '/gamerule natural_health_regeneration true')
