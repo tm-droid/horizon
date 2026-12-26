@@ -1,0 +1,59 @@
+name: batch tests
+on:
+  push:
+    branches: [ci-batch19]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 17a152bfc0912bb8ac71689e7f58b93ed6f7de5e, persist-credentials: false }
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt && rustup default "$(cat tools/ci/rust-version)"
+      - run: |
+          rustfmt --check --edition 2024 crates/horizon-client/src/advancements.rs crates/horizon-client/src/advancements/tests.rs crates/horizon-client/src/game/interface/advancements/criterion_view_tests.rs crates/horizon-client/src/game/interface/advancements/mod.rs crates/horizon-client/src/game/interface/advancements/object_view_tests.rs crates/horizon-client/src/game/interface/advancements/object_views.rs crates/horizon-client/src/game/interface/scoreboard/mod.rs crates/horizon-client/src/mobs.rs crates/horizon-client/src/mobs/entity_components.rs
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 17a152bfc0912bb8ac71689e7f58b93ed6f7de5e, persist-credentials: false }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends pkg-config libasound2-dev libudev-dev
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component clippy && rustup default "$(cat tools/ci/rust-version)"
+      - run: CARGO_PROFILE_DEV_DEBUG=0 cargo clippy --locked -p horizon-world -p horizon-items -p horizon-client-lib -p horizon-client --lib --tests -- -D warnings
+      - if: always()
+        run: CARGO_PROFILE_TEST_DEBUG=0 cargo test --locked -p horizon-items -p horizon-world --lib
+      - if: always()
+        run: RUST_MIN_STACK=16777216 CARGO_PROFILE_TEST_DEBUG=0 cargo test --locked -p horizon-client-lib --lib -- advancements projectiles entity_components mobs::drops mobs::invulnerable
+  lib-tests:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 17a152bfc0912bb8ac71689e7f58b93ed6f7de5e, persist-credentials: false }
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
+      - run: |
+          cargo test --locked -p horizon-client --lib --no-run --target aarch64-apple-darwin --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
+          E=$(python3 -c 'import json,sys; print([m["executable"] for m in map(json.loads,open(sys.argv[1])) if m.get("executable")][-1])' "$RUNNER_TEMP/b.json")
+          mkdir out && cp "$E" out/lib-tests && strip -x out/lib-tests || true
+          codesign -f -s - out/lib-tests; git rev-parse HEAD > out/COMMIT; tar -czf lib-tests.tar.gz out
+      - uses: actions/upload-artifact@v4
+        with: { name: lib-tests, path: lib-tests.tar.gz, retention-days: 5, compression-level: 0 }
+  game:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 17a152bfc0912bb8ac71689e7f58b93ed6f7de5e, persist-credentials: false }
+      - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
+      - run: |
+          cargo build --locked --profile fast -p horizon-client-lib -p horizon-game --bin horizon-client --target aarch64-apple-darwin
+          mkdir out && cp target/aarch64-apple-darwin/fast/horizon-client out/ && strip -x out/horizon-client || true
+          codesign -f -s - out/horizon-client; git rev-parse HEAD > out/COMMIT; tar -czf game.tar.gz out
+      - uses: actions/upload-artifact@v4
+        with: { name: game, path: game.tar.gz, retention-days: 5, compression-level: 0 }
