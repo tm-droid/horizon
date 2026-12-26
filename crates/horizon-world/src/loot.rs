@@ -1898,7 +1898,7 @@ impl LootData {
                         .filter_map(Value::as_str)
                         .map(str::to_owned)
                         .collect(),
-                    effects: e["effects"].clone(),
+                    effects: crate::enchantment_ids::effects(&e["effects"]),
                 }
             })
             .collect();
@@ -7933,6 +7933,48 @@ mod damage_context_tests {
         };
         assert_eq!(scaled(2), 0.125);
         assert_eq!(scaled(3), 0.0625 - 1.0);
+    }
+
+    /// A pack may leave `minecraft:` out of the names of the components and kinds.
+    #[test]
+    fn equipment_drops_read_names_without_a_namespace() {
+        let root = std::env::temp_dir().join(format!("loot-short-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (name, text) in [
+            ("items.json", r#"{"minecraft:diamond_sword": {}}"#),
+            (
+                "data/minecraft/loot_table/test.json",
+                r#"{"pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"minecraft:stone"}]}]}"#,
+            ),
+            (
+                "data/minecraft/enchantment/test_drop.json",
+                r#"{"supported_items":"minecraft:diamond_sword","max_level":3,
+                    "slots":["mainhand"],
+                    "effects":{"equipment_drops":[
+                      {"effect":{"type":"add","value":0.5},"enchanted":"attacker",
+                       "requirements":{"type":"random_chance",
+                         "chance":{"type":"enchantment_level",
+                           "amount":{"type":"linear","base":0.0,"per_level_above_first":0.5}}}}]}}"#,
+            ),
+            (
+                "data/minecraft/enchantment/test_keep.json",
+                r#"{"supported_items":"minecraft:diamond_sword","max_level":1,
+                    "slots":["mainhand"],"effects":{"prevent_equipment_drop":{}}}"#,
+            ),
+        ] {
+            let path = root.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+        }
+        let defaults = crate::item_defaults::read(&root).unwrap();
+        let data = LootData::load(&root, &PackOverlay::NONE, &defaults).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(chance(&data, None), 0.5);
+        for (name, prevents) in [("test_keep", true), ("test_drop", false)] {
+            let mut sword = LootStack::new("minecraft:diamond_sword");
+            sword.enchantments = vec![(format!("minecraft:{name}"), 1)];
+            assert_eq!(data.prevents_equipment_drop(&sword), prevents, "{name}");
+        }
     }
 
     /// A `time_check` bound of `enchantment_level` in an equipment-drop
