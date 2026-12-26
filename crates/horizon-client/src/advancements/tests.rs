@@ -1031,6 +1031,14 @@ fn item_damage_predicate_reads_durability_and_needs_the_component() {
         !test(json!({"damage": {"max": 3}}), &stone),
         "stone takes no damage"
     );
+    let exact = |damage: u32, it| item(&json!({"components": {"damage": damage}}), it, &Flat);
+    assert!(exact(0, &new) && exact(200, &worn));
+    assert!(!exact(1, &new) && !exact(0, &worn));
+    let empty = ItemView {
+        id: "minecraft:air".into(),
+        ..Default::default()
+    };
+    assert!(!exact(0, &stone) && !exact(0, &empty));
 }
 /// `PassengerPredicate.matches`: ride_a_boat_with_a_goat's vehicle holds a goat.
 #[test]
