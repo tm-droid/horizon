@@ -1,7 +1,7 @@
 name: review tests
 on:
   push:
-    branches: [ci-review6]
+    branches: [ci-review8]
 permissions:
   contents: read
 defaults:
@@ -13,16 +13,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 704147cd811e274856c1d5f98b146de843274946, persist-credentials: false }
+        with: { ref: 8703202c409f6212dee4f53645afa4cc7e34f2d1, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --component rustfmt && rustup default "$(cat tools/ci/rust-version)"
       - run: |
-          rustfmt --check --edition 2024 crates/horizon-client/src/game/interface/pad/guide.rs crates/horizon-client/src/game/network/remote/cooldown_use_tests.rs crates/horizon-client/src/game/administration/clone_dimensions_tests.rs crates/horizon-client/src/game/administration/commands/clone.rs crates/horizon-core/src/ticks/mod.rs
+          rustfmt --check --edition 2024 crates/horizon-client/src/game/administration/commands/items.rs crates/horizon-client/src/game/administration/commands/items/item_display_tests.rs crates/horizon-client/src/game/entities/minecarts.rs crates/horizon-client/src/game/entities/minecarts/tests.rs crates/horizon-client/src/game/network/remote/interaction_prediction.rs crates/horizon-client/src/game/network/remote/sync_parity_tests.rs crates/horizon-client/src/mobs/goals.rs crates/horizon-client/src/mobs/world.rs 
   lib-tests:
     runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 704147cd811e274856c1d5f98b146de843274946, persist-credentials: false }
+        with: { ref: 8703202c409f6212dee4f53645afa4cc7e34f2d1, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
       - run: |
           cargo test --locked -p horizon-client --lib --no-run --target aarch64-apple-darwin --message-format=json > "$RUNNER_TEMP/b.json" || { python3 -c 'import json,sys; [print(m["message"]["rendered"]) for m in map(json.loads,open(sys.argv[1])) if m.get("reason")=="compiler-message" and m["message"]["level"]=="error"]' "$RUNNER_TEMP/b.json"; exit 1; }
@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 704147cd811e274856c1d5f98b146de843274946, persist-credentials: false }
+        with: { ref: 8703202c409f6212dee4f53645afa4cc7e34f2d1, persist-credentials: false }
       - run: rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal --target aarch64-apple-darwin && rustup default "$(cat tools/ci/rust-version)"
       - run: |
           cargo build --locked --profile fast -p horizon-client-lib -p horizon-game --bin horizon-client --target aarch64-apple-darwin
