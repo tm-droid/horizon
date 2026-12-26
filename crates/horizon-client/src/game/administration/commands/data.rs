@@ -1158,6 +1158,7 @@ impl Game<'_> {
                             // (see `was_spectral` above); only a spectral
                             // arrow adopts the decoded glow `Duration`.
                             a.spectral = was_spectral;
+                            a.plain = !was_spectral;
                             if was_spectral {
                                 a.spectral_duration = fa.spectral_duration;
                             }
