@@ -234,6 +234,9 @@ pub struct ArrowState {
     pub pickup: Pickup,
     /// Its entity type is `SpectralArrow` (the type is its own, not the pickup item's).
     pub spectral: bool,
+    /// Its entity type is known to be `Arrow`, so a spectral arrow as its pickup item (a command
+    /// or a save can put one there) doesn't make it a `SpectralArrow`.
+    pub plain: bool,
     /// `SpectralArrow` saved duration; its constructor default is 200.
     pub spectral_duration: i32,
     /// `pickupItemStack`: what picking the arrow up gives.
@@ -388,6 +391,7 @@ impl ArrowState {
             last_state: None,
             pickup: Pickup::Disallowed,
             spectral: false,
+            plain: false,
             spectral_duration: 200,
             pickup_item: crate::items::ItemStack::new("minecraft:arrow", 1),
             fired_from_weapon: None,
@@ -424,7 +428,7 @@ impl ArrowState {
     /// Its entity type is `SpectralArrow`: the type it loaded with, or the
     /// item it was fired as (a bow's spectral ammo).
     pub fn is_spectral_type(&self) -> bool {
-        self.spectral || &*self.pickup_item.item == "minecraft:spectral_arrow"
+        self.spectral || (!self.plain && &*self.pickup_item.item == "minecraft:spectral_arrow")
     }
     /// `SpectralArrow.readAdditionalSaveData`: the glow `Duration` of the
     /// compound being loaded, 200 when it has none. `getIntOr` is

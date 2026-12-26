@@ -987,6 +987,12 @@ impl Game<'_> {
             }
             // A throwable's stack that is not its kind's plain item.
             let thrown_as_other = p.thrown_stack_differs_from_default();
+            // Fireball.defineSynchedData: a fire charge, which clearing its slot puts back.
+            if p.kind.is_item_fireball() {
+                let charge = horizon_client::items::ItemStack::new("minecraft:fire_charge", 1);
+                let charge = Value::Item(hub.stack(&Some(charge)));
+                e.defaults.push((8, serializer::ITEM_STACK, charge));
+            }
             match &p.kind {
                 K::Arrow { critical, .. } => {
                     let a = p.arrow.as_deref();
@@ -1001,6 +1007,9 @@ impl Game<'_> {
                     let color = p.arrow_effect_color();
                     if color != -1 {
                         e.meta.push((11, serializer::INT, Value::Int(color)));
+                    }
+                    if kind == "minecraft:arrow" {
+                        e.defaults.push((11, serializer::INT, Value::Int(-1)));
                     }
                 }
                 // ThrownTrident.ID_LOYALTY (none for a mob's) and ID_FOIL, on
