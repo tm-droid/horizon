@@ -7431,16 +7431,10 @@ impl Game<'_> {
                             if hurt && let Some(m) = self.mobs.iter().find(|m| m.id == id) {
                                 // LivingEntity.hurtServer: PLAYER_HURT_ENTITY.
                                 let victim = self.mob_entity(m);
-                                let spectral = p.arrow.as_ref().is_some_and(|a| {
-                                    &*a.pickup_item.item == "minecraft:spectral_arrow"
-                                });
-                                let kind = if spectral {
-                                    "minecraft:spectral_arrow"
-                                } else {
-                                    "minecraft:arrow"
-                                };
                                 let direct =
-                                    self.projectile_view(kind, p.position, |g| g.projectile_nbt(p));
+                                    self.projectile_view(p.entity_type(), p.position, |g| {
+                                        g.projectile_nbt(p)
+                                    });
                                 self.player_hit(&victim, "minecraft:arrow", Some(direct), amount);
                             }
                             // AbstractArrow.onHitEntity: a piercing arrow adds what it
@@ -7510,15 +7504,7 @@ impl Game<'_> {
                             .map(|m| m.kind.id.as_str()),
                         None => None,
                     };
-                    let arrow_type = if p
-                        .arrow
-                        .as_ref()
-                        .is_some_and(|a| &*a.pickup_item.item == "minecraft:spectral_arrow")
-                    {
-                        "minecraft:spectral_arrow"
-                    } else {
-                        "minecraft:arrow"
-                    };
+                    let arrow_type = p.entity_type();
                     // `Enchantment.damageContext`: ORIGIN is the victim's position.
                     let origin = match who {
                         Who::Player => self
@@ -7559,16 +7545,7 @@ impl Game<'_> {
                     }])?;
                 }
                 if hurt {
-                    let spectral = p
-                        .arrow
-                        .as_ref()
-                        .is_some_and(|a| &*a.pickup_item.item == "minecraft:spectral_arrow");
-                    let direct = if spectral {
-                        "minecraft:spectral_arrow"
-                    } else {
-                        "minecraft:arrow"
-                    };
-                    self.shot_post_attack(p, who, direct, "minecraft:arrow");
+                    self.shot_post_attack(p, who, p.entity_type(), "minecraft:arrow");
                     self.arrow_post_hurt_effects(p, who);
                 }
                 match (hurt, who) {

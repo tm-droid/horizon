@@ -3682,6 +3682,7 @@ pub fn arrow_from_nbt(
         .get("can_break")
         .and_then(crate::projectiles::can_break_predicate);
     a.spectral = spectral;
+    a.plain = !spectral;
     // `SpectralArrow.readAdditionalSaveData`: absent Duration defaults to 200.
     if spectral {
         a.read_spectral_duration(tag);

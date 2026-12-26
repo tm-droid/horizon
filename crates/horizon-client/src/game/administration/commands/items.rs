@@ -911,6 +911,16 @@ impl Game<'_> {
             }
             self.limit_block_stack(pos, item);
         }
+        // `Fireball.setItem` keeps one of the stack.
+        if let (Slot::Projectile(id), Some(item)) = (slot, &mut stack)
+            && self
+                .creatures
+                .projectiles
+                .iter()
+                .any(|p| p.id == *id && p.kind.is_item_fireball())
+        {
+            item.count = item.count.min(1);
+        }
         let event = stack
             .as_mut()
             .and_then(|stack| self.prepare_command_slot_mint(slot, stack, original));
@@ -1224,9 +1234,7 @@ impl Game<'_> {
                 let Some(i) = projectiles.iter().position(|p| p.id == *id) else {
                     return false;
                 };
-                projectiles.update(i, |p| {
-                    p.set_slot_item(stack, crate::game::dispenser::tipped_effect)
-                })
+                projectiles.update(i, |p| p.set_slot_item(stack))
             }
             // `AbstractArrow.setPickupItemStack`: empty puts `ThrownTrident.getDefaultPickupItem`
             // back. The synced loyalty is not read again.
@@ -2489,6 +2497,26 @@ mod ender_mint_tests {
             ));
             assert_eq!(*mints.lock().unwrap(), vec![("minecraft:dirt".into(), 64)]);
             assert_eq!(game.slot_get(&slot).unwrap().count, 64);
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_fireball_command_mint_records_the_one_it_keeps() {
+        use horizon_client::projectiles::{Projectile, ProjectileKind};
+        with_guests(|game| {
+            let mints = Arc::new(Mutex::new(Vec::new()));
+            let sink = Arc::new(Mints(mints.clone()));
+            game.lan.as_mut().unwrap().hub.set_provenance(Some(sink));
+            let at = horizon_core::geometry::Vec3::new(4.5, 200.0, 4.5);
+            let mut fireball = Projectile::new(ProjectileKind::SmallFireball, at, None);
+            fireball.id = 32450;
+            game.add_projectile(fireball);
+            let slot = Slot::Projectile(32450);
+            let dirt = Some(ItemStack::new("minecraft:dirt", 3));
+            assert!(game.slot_set_minted_by_command(&slot, dirt, None));
+            assert_eq!(*mints.lock().unwrap(), vec![("minecraft:dirt".into(), 1)]);
+            assert_eq!(game.slot_get(&slot).unwrap().count, 1);
         });
     }
 
